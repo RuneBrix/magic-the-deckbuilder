@@ -15,12 +15,14 @@ test('fresh combo and Game Changer evidence can suggest Bracket 3 or 4+ without 
   const verified={timestamp:new Date(now).toISOString(),early:false,uncertain:false};
   const report=(combos=verified)=>bracketReport(d,COMMANDER_BRACKETS,now,combos);
   assert.equal(report().suggestion.bracket,3);
-  assert.equal(report(null).suggestion,null);
+  assert.equal(report(null).suggestion,null);assert.equal(report(null).provisional,true);
   d.cards=[entry('Farewell'),entry('Rhystic Study','command'),entry('Demonic Tutor')];
   assert.equal(report().count,3);assert.equal(report().suggestion.bracket,3);
   assert.equal(report({...verified,early:true,uncertain:true}).suggestion.bracket,4);
   assert.equal(report({...verified,uncertain:true}).suggestion,null);
+  assert.equal(report({...verified,uncertain:true}).provisional,false);
   assert.equal(report({...verified,incomplete:true}).suggestion,null);
+  assert.equal(report({...verified,incomplete:true}).provisional,true);
   assert.equal(report({...verified,timestamp:'2026-10-01',early:true}).suggestion,null);
   d.cards.push(entry('The One Ring'));assert.equal(report(null).suggestion.bracket,4);assert.equal(d.bracket,2);
   d.cards.push(entry('Force of Will','sideboard',5));assert.equal(bracketReport(d,COMMANDER_BRACKETS,now).count,4);

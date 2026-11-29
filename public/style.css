@@ -927,7 +927,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);font-style:italic;fo
 .combo-review{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
 .combo-review h4{margin:0;font-size:1rem}
 .combo-review button{margin-top:10px}
-.combo-review button[aria-disabled="true"]{opacity:.65;cursor:wait}
+.combo-review h5{margin:18px 0 0;font-size:.9rem}
 .combo-match{margin:8px 0}
 .combo-match summary{cursor:pointer;min-height:44px;align-content:center}
 .combo-match p{margin:5px 0 5px 16px}

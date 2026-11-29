@@ -2,8 +2,8 @@
 
 ## Commander combo evidence — 2026-11-29
 
-- Run a private combo check from Commander Checks to see known infinite recipes among the playing cards, their ingredients and conditions (#276).
-- See Suggested Bracket 3 or 4+ when the Game Changer and combo evidence supports it, with an inconclusive state for unresolved timing and gaps in evidence (#277).
+- Open Commander Checks to see infinite combos automatically, with card counts, ingredients and conditions. Matching uses Commander Spellbook’s public recipes and keeps deck data local (#276).
+- See Suggested Bracket 3 or 4+ when the evidence supports it. Checks shows a provisional Bracket 3 while combo evidence is pending or unavailable, and flags unresolved timing when it affects the suggestion (#277).
 
 ## Companion and Commander Checks — 2026-11-28
 

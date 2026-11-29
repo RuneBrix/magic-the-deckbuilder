@@ -264,7 +264,8 @@ export function bracketReport(deck, snapshot=COMMANDER_BRACKETS, now=Date.now(),
     else if(freshCombos && combos.early) suggestion={bracket:4,reason:'A known early two-card infinite combo.'};
     else if(freshCombos && !combos.incomplete && !combos.uncertain) suggestion={bracket:3,reason:'At most three Game Changers and no known early two-card infinite combo.'};
   }
-  return {available,stale,missing,count,matches:[...matches.values()],suggestion,hasPlayingCards:entries.length>0};
+  const provisional=canSuggest && !suggestion && (!freshCombos || (combos.incomplete===true && !combos.uncertain));
+  return {available,stale,missing,count,matches:[...matches.values()],suggestion,provisional,hasPlayingCards:entries.length>0};
 }
 // One primary group per entry; multi-type filters still recognize every type on the deck-facing side.
 const TYPE_PRIORITY=['Land','Creature','Planeswalker','Instant','Sorcery','Artifact','Enchantment','Battle','Conspiracy','Dungeon','Phenomenon','Plane','Scheme','Vanguard','Kindred'];
