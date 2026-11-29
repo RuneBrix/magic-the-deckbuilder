@@ -120,7 +120,7 @@ test('Maybeboard is preserved by backups/text but excluded from statistics, chec
   assert.equal(parseImport(text).find(e=>e.name==='MaybeChanger').zone,'maybeboard');
   assert.deepEqual(parseImport('Maybeboard:\n2 Forest\nMain deck\n1 Forest'),[{name:'Forest',qty:2,zone:'maybeboard'},{name:'Forest',qty:1,zone:'main'}]);
   const commander={...d,format:'commander'},snapshot={names:['MaybeChanger'],verifiedAt:'2026-10-31',reviewAfterDays:90};
-  const report=bracketReport(commander,snapshot,Date.parse('2026-10-31T12:00:00Z'));assert.equal(report.count,0);assert.equal(report.range,null);
+  const report=bracketReport(commander,snapshot,Date.parse('2026-10-31T12:00:00Z'));assert.equal(report.count,0);assert.equal(report.suggestion,null);
 });
 
 test('Maybeboard moves merge every copy and function, retain destination printing and fail atomically on overflow', () => {

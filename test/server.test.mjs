@@ -20,6 +20,11 @@ test('server serves the app, rejects traversal and validates API requests', asyn
     assert.equal((await fetch(base + '/%2e%2e%2fpackage.json')).status, 403);
     assert.equal((await fetch(base + '/api/search?q=&page=-1')).status, 400);
     assert.equal((await fetch(base + '/api/collection', { method: 'POST', body: JSON.stringify({ names: [] }) })).status, 400);
+    const comboURL = base + '/api/commander-combos';
+    const invalidCombo = await fetch(comboURL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cards:[['not-an-oracle-id',1,1]]})});
+    assert.equal(invalidCombo.status,400);
+    assert.equal(invalidCombo.headers.get('cache-control'),'no-store');
+    assert.equal((await fetch(comboURL,{method:'POST',body:'{}'})).status,415);
     for (const query of ['oracle=invalid', 'oracle=00000000-0000-0000-0000-000000000000&page=0', 'oracle=00000000-0000-0000-0000-000000000000&page=1.5', 'oracle=https://example.com']) assert.equal((await fetch(base+'/api/printings?'+query)).status,400);
     assert.equal((await fetch(base + '/api/nope')).status, 404);
   } finally { child.kill(); }

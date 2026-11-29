@@ -1,5 +1,10 @@
 # Changelog
 
+## Commander combo evidence — 2026-11-29
+
+- Run a private combo check from Commander Checks to see known infinite recipes among the playing cards, their ingredients and conditions (#276).
+- See Suggested Bracket 3 or 4+ when the Game Changer and combo evidence supports it, with an inconclusive state for unresolved timing and gaps in evidence (#277).
+
 ## Companion and Commander Checks — 2026-11-28
 
 - Designate or clear a companion from its Sideboard card options on Cards. Checks continues to evaluate the companion’s restrictions (#275).

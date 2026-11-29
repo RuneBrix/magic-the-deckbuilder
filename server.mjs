@@ -3,9 +3,23 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createScryfallClient } from './scryfall-client.mjs';
+import { createSpellbookClient, parseComboDeck } from './spellbook-client.mjs';
 
 const root = path.resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const scryfall = createScryfallClient();
+const findCombos = createSpellbookClient();
+
+async function readApiJson(req, limit, tooLarge) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw Object.assign(Error(tooLarge), { status: 413 });
+    chunks.push(chunk);
+  }
+  try { return JSON.parse(Buffer.concat(chunks).toString('utf8')); }
+  catch { throw Object.assign(Error('Invalid JSON request.'), { status: 400 }); }
+}
 
 export const server = createServer(async (req, res) => {
   try {
@@ -34,11 +48,15 @@ export const server = createServer(async (req, res) => {
         const sets = await scryfall('/sets');
         data = sets.data.map(({code,name})=>({code,name}));
       } else if (url.pathname === '/api/collection' && req.method === 'POST') {
-        let raw = '';
-        for await (const chunk of req) { raw += chunk; if (raw.length > 32_000) throw Object.assign(new Error('Import is too large.'), { status: 413 }); }
-        const payload=JSON.parse(raw), key=payload && Object.hasOwn(payload,'ids')?'ids':'names', values=payload?.[key];
+        const payload=await readApiJson(req, 32_000, 'Import is too large.'), key=payload && Object.hasOwn(payload,'ids')?'ids':'names', values=payload?.[key];
         if ((payload?.names!==undefined && payload?.ids!==undefined) || !Array.isArray(values) || !values.length || values.length>75 || values.some(value=>typeof value!=='string' || (key==='ids'?!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value):!value.trim() || value.length>200))) throw Object.assign(new Error('Send 1–75 card names or printing UUIDs, using exactly one list.'), {status:400});
         data = await scryfall('/cards/collection', { identifiers: values.map(value => key==='ids'?{id:value}:{name:value}) });
+      } else if (url.pathname === '/api/commander-combos' && req.method === 'POST') {
+        res.setHeader('Cache-Control', 'no-store');
+        if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw Object.assign(Error('Expected a JSON request.'), { status: 415 });
+        const deck = parseComboDeck(await readApiJson(req, 72_000, 'Deck is too large to check for combos.'));
+        if (!deck) throw Object.assign(Error('Invalid card identities or quantities for combo check.'), { status: 400 });
+        data = await findCombos(deck);
       } else throw Object.assign(new Error('Endpoint not found.'), { status: 404 });
       res.end(JSON.stringify(data));
       return;
