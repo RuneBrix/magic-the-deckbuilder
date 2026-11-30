@@ -1,10 +1,9 @@
 import { parseEuroQuote, rulesIdentity, validateBackup, setEntryPrinting, entryKey, deckCurrency, deckPrintingPrice, isBasicLand, zoneFor, DEFAULT_BUDGET_ZONES } from './core.js';
-
-const MAX_PAGES = 1000; // Same pagination boundary as the local search proxy.
+import { ORACLE_ID, printingBatches } from './printing-scan.js';
 
 export function priceIdentity(card) {
   const id = rulesIdentity(card);
-  return /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id ?? '') ? id.toLowerCase() : null;
+  return ORACLE_ID.test(id ?? '') ? id.toLowerCase() : null;
 }
 
 export function cardmarketProductId(card) {
@@ -22,47 +21,38 @@ export function refreshPriceQuotes(card, source, currency='EUR') {
 
 const eligible = card => card.lang === 'en' && Array.isArray(card.games) && card.games.includes('paper') && Array.isArray(card.finishes) && card.finishes.includes('nonfoil');
 
-// An identity becomes complete only after its final page. Retry skips completed
-// identities and restarts the interrupted identity, retaining last-complete quotes.
+// Commit a batch only when its final page verifies all its identities.
 export async function cheapestPrintings(cards, fetchPage, currency='EUR', {state={},signal,onProgress=()=>{}}={}) {
   const ids=[...new Set(cards.map(priceIdentity).filter(Boolean))].sort();
   state.quotes ??= new Map();state.completed ??= new Set();state.errors ??= new Map();
   state.completed=new Set([...state.completed].filter(id=>ids.includes(id)));
   for(const id of state.errors.keys())if(!ids.includes(id))state.errors.delete(id);
   state.total=ids.length;
-  const names=new Map(cards.map(card=>[priceIdentity(card),card.name]));
-  for(const id of ids){
-    signal?.throwIfAborted();
-    if(state.completed.has(id))continue;
-    const q=`game:paper lang:en is:nonfoil unique:prints (oracleid:${id})`;
-    let best=null;
-    try{
-      for(let page=1;page<=MAX_PAGES;page++){
-        signal?.throwIfAborted();
-        onProgress({completed:state.completed.size,total:ids.length,name:names.get(id),page});
-        const result=await fetchPage(q,page);
-        signal?.throwIfAborted();
-        if(!Array.isArray(result.data) || typeof result.has_more!=='boolean')throw Error('Printing search returned an incomplete response.');
-        for(const card of result.data){
-          if(priceIdentity(card)!==id || !eligible(card))continue;
-          const cents=parseEuroQuote(card.prices?.[currency.toLowerCase()]);
-          if(cents!==null && (!best || cents<best.cents || cents===best.cents && String(card.id??'').localeCompare(String(best.card.id??''))<0))best={cents,card};
-        }
-        if(!result.has_more){
-          state.quotes.set(id,best);state.completed.add(id);state.errors.delete(id);
-          break;
-        }
-        if(page===MAX_PAGES)throw Error('Printing scan reached the proxy pagination limit. No partial minimum was used.');
+  const field = currency.toLowerCase();
+  const remaining = ids.filter(id => !state.completed.has(id));
+  const progress = page => onProgress({ completed:state.completed.size, total:ids.length, page });
+  for await (const { batch, error, printings } of printingBatches(remaining, fetchPage, {identity:priceIdentity,signal,onProgress:progress})) {
+    if (error) {
+      const message = `${error.message}${error.status ? ' (HTTP '+error.status+')' : ''}`;
+      for (const id of batch) {
+        state.errors.set(id,message);
+        if (!state.quotes.has(id) || state.quotes.get(id)?.incomplete) state.quotes.set(id,{incomplete:true,error:message});
       }
-    }catch(error){
-      if(signal?.aborted || error.name==='AbortError')throw error;
-      const message=`${error.message}${error.status?' (HTTP '+error.status+')':''}`;
-      state.errors.set(id,message);
-      if(!state.quotes.has(id) || state.quotes.get(id)?.incomplete)state.quotes.set(id,{incomplete:true,error:message});
-      if(error.status===429)break;
+      continue;
+    }
+    for (const [id, cards] of printings) {
+      let best = null;
+      for (const card of cards) {
+        if (!eligible(card)) continue;
+        const cents = parseEuroQuote(card.prices?.[field]);
+        if (cents !== null && (!best || cents < best.cents || cents === best.cents && String(card.id??'').localeCompare(String(best.card.id??'')) < 0)) best = {cents,card};
+      }
+      state.quotes.set(id,best);
+      state.completed.add(id);
+      state.errors.delete(id);
     }
   }
-  onProgress({completed:state.completed.size,total:ids.length});
+  progress();
   return state.quotes;
 }
 

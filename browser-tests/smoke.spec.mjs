@@ -873,11 +873,11 @@ test('ownership compares selected and cheapest printings without changing deck c
   let attempts = 0;
   let release;
   const waitForCancel = new Promise(resolve => { release = resolve; });
-  await page.route('**/api/search?**', async route => {
+  await page.route('**/api/printing-scan?**', async route => {
     if (++attempts === 1) await waitForCancel;
-    const query = new URL(route.request().url()).searchParams.get('q');
-    expect(query).toContain('game:paper lang:en is:nonfoil unique:prints');
-    expect(cards.slice(0,3).some(card=>query.includes(`oracleid:${card.oracle_id}`))).toBe(true);
+    const params = new URL(route.request().url()).searchParams;
+    expect(params.get('scope')).toBe('prices');
+    expect(params.get('oracles').split(',')).toEqual(cards.slice(0,3).map(card=>card.oracle_id));
     const data = ['0.50','0.33','0.25'].map((eur,i)=>({...cards[i],games:['paper'],set_name:'Cheaper set',prices:{eur}}));
     await route.fulfill({ json: { data, has_more: false } });
   });
@@ -888,13 +888,13 @@ test('ownership compares selected and cheapest printings without changing deck c
   const before = await page.evaluate(() => localStorage.getItem('arcana.workspace.v2'));
   const check = page.getByRole('button', { name: 'Check cheapest printings', exact: true });
   const cancel = page.getByRole('button', { name: 'Cancel price check', exact: true });
-  const request = page.waitForRequest('**/api/search?**');
+  const request = page.waitForRequest('**/api/printing-scan?**');
   await check.press('Enter');
   await request;
   await expect(cancel).toBeFocused();
   await cancel.press('Enter');
   release();
-  await expect(page.getByText('Price check cancelled. Resume keeps completed cards and restarts the interrupted card.')).toBeVisible();
+  await expect(page.getByText('Price check cancelled. Resume keeps completed cards and checks the remaining cards.')).toBeVisible();
   await page.getByRole('button',{name:'Resume price check',exact:true}).press('Enter');
   await expect(cancel).toHaveCount(0);
   await expect(check).toBeFocused();

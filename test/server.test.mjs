@@ -72,6 +72,50 @@ test('printing proxy fixes upstream identity/scope, supports pagination and shar
   }finally{child.kill();}
 });
 
+test('printing scans use bounded printing-unique searches and return genuine empty results', async () => {
+  const first = '00000000-0000-4000-8000-000000000001', second = '00000000-0000-4000-8000-000000000002';
+  const ids = Array.from({length:20}, (_, i) => '00000000-0000-4000-8000-' + String(i + 1).padStart(12, '0'));
+  const stub = `globalThis.fetch = async url => {
+    const u = new URL(url), p = u.searchParams;
+    if (u.origin !== 'https://api.scryfall.com' || u.pathname !== '/cards/search') throw Error('Unexpected upstream route');
+    const q = p.get('q'), prices = q.endsWith(' lang:en is:nonfoil');
+    if (q.length > 1000) return { ok:false, status:400, json:async()=>({ details:'Your search contains unclosed parentheses.' }) };
+    if (q === 'game:paper (oracleid:${second}) lang:en is:nonfoil') return { ok:false, status:404, json:async()=>({ details:'Your query did not match any cards.' }) };
+    const suffix = prices ? ' lang:en is:nonfoil' : '';
+    const expected = 'game:paper (oracleid:${first} OR oracleid:${second})' + suffix;
+    const fullBatch = 'game:paper (${ids.slice(0,19).map(id => 'oracleid:'+id).join(' OR ')})' + suffix;
+    if (![expected,fullBatch].includes(q) || p.get('unique') !== 'prints' || p.get('order') !== 'set') throw Error('Unexpected scan query');
+    if (['include_multilingual','include_variations'].some(key => p.get(key) !== (prices ? null : 'true'))) throw Error('Unexpected scan scope');
+    if (p.get('page') !== '1') return { ok:false, status:404, json:async()=>({ details:'Your query did not match any cards.' }) };
+    return { ok:true, json:async()=>({ has_more:true, data:[{oracle_id:'${first}',set:'tst',lang:'en',prices:{eur:'1.00'},card_faces:[{image_uris:{normal:'https://cards.scryfall.io/normal/test.jpg'}}]}] }) };
+  }; await import('./server.mjs');`;
+  const child = spawn(process.execPath, ['--input-type=module','--eval',stub], { cwd:new URL('../',import.meta.url), env:{...process.env,PORT:'0'}, stdio:['ignore','pipe','pipe'] });
+  try {
+    const [output] = await once(child.stdout, 'data', {signal:AbortSignal.timeout(5000)});
+    const base = 'http://127.0.0.1:' + output.toString().match(/localhost:(\d+)/)[1] + '/api/printing-scan?';
+    const oracles = [second, first, first].join(',');
+    for (const invalid of [{oracles:'x'}, {oracles:ids.join(',')}, {page:1001}, {scope:'other'}]) {
+      const response = await fetch(base + new URLSearchParams({oracles,scope:'prices',...invalid}));
+      assert.equal(response.status,400);
+      assert.deepEqual(await response.json(), {error:'Invalid printing scan parameters.'});
+    }
+    const prices = base + new URLSearchParams({oracles,scope:'prices'});
+    const sets = base + new URLSearchParams({oracles,scope:'sets'});
+    const image = 'https://cards.scryfall.io/normal/test.jpg';
+    assert.deepEqual(await (await fetch(prices)).json(), {has_more:true,data:[{oracle_id:first,set:'tst',lang:'en',prices:{eur:'1.00'},card_faces:[{image_uris:{normal:image}}]}]});
+    assert.deepEqual(await (await fetch(sets)).json(), {has_more:true,data:[{oracle_id:first,set:'tst',lang:'en',image}]});
+    for (const scope of ['sets','prices']) {
+      const full = await fetch(base + new URLSearchParams({oracles:ids.slice(0,19).join(','),scope}));
+      assert.equal(full.status,200);
+      assert.equal((await full.json()).has_more,true);
+    }
+    assert.equal((await fetch(prices+'&page=2')).status,404);
+    const empty = await fetch(base + new URLSearchParams({oracles:second,scope:'prices'}));
+    assert.equal(empty.status,200);
+    assert.deepEqual(await empty.json(), {data:[],has_more:false});
+  } finally { child.kill(); }
+});
+
 
 test('collection proxy forwards bounded exact printing ids without name substitution and shares caching',async()=>{
   const id='00000000-0000-0000-0000-000000000001';

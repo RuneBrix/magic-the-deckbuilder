@@ -4,10 +4,48 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createScryfallClient } from './scryfall-client.mjs';
 import { createSpellbookClient, parseComboDeck } from './spellbook-client.mjs';
+import { createBoosterSetLoader } from './booster-sets.mjs';
+import { MAX_PRINTING_PAGES, ORACLE_ID, PRINTING_BATCH_SIZE } from './public/printing-scan.js';
 
 const root = path.resolve(fileURLToPath(new URL('./public/', import.meta.url)));
 const scryfall = createScryfallClient();
 const findCombos = createSpellbookClient();
+const boosterSets = createBoosterSetLoader();
+
+async function scanPrintings(search) {
+  const ids = (search.get('oracles') ?? '').toLowerCase().split(',');
+  const page = Number(search.get('page') ?? 1);
+  const scope = search.get('scope');
+  if (!['prices', 'sets'].includes(scope) || ids.length > PRINTING_BATCH_SIZE || ids.some(id => !ORACLE_ID.test(id))
+    || !Number.isInteger(page) || page < 1 || page > MAX_PRINTING_PAGES) {
+    throw Object.assign(Error('Invalid printing scan parameters.'), { status: 400 });
+  }
+  const group = [...new Set(ids)].sort().map(id => 'oracleid:' + id).join(' OR ');
+  const q = `game:paper (${group})` + (scope === 'prices' ? ' lang:en is:nonfoil' : '');
+  const params = new URLSearchParams({ q, page, unique: 'prints', order: 'set' });
+  if (scope === 'sets') {
+    params.set('include_multilingual', 'true');
+    params.set('include_variations', 'true');
+  }
+  try {
+    const result = await scryfall('/cards/search?' + params);
+    if (!Array.isArray(result?.data) || typeof result.has_more !== 'boolean') throw Error('Printing search returned an incomplete response.');
+    return {
+      has_more: result.has_more,
+      data: scope === 'sets' ? result.data.map(card => ({
+        oracle_id: card?.oracle_id,
+        card_faces: !card?.oracle_id && Array.isArray(card?.card_faces)
+          ? card.card_faces.map(face => ({ oracle_id: face?.oracle_id })) : undefined,
+        set: card?.set,
+        lang: card?.lang,
+        image: card?.image_uris?.normal ?? card?.card_faces?.[0]?.image_uris?.normal,
+      })) : result.data,
+    };
+  } catch (error) {
+    if (page === 1 && error.status === 404 && /no cards|0 cards|(?:didn.t|did not) match any cards/i.test(error.message)) return { data: [], has_more: false };
+    throw error;
+  }
+}
 
 async function readApiJson(req, limit, tooLarge) {
   let size = 0;
@@ -37,6 +75,10 @@ export const server = createServer(async (req, res) => {
         const params = new URLSearchParams({ q, page, order, unique: 'cards' });
         if (dir !== null) params.set('dir', dir);
         data = await scryfall('/cards/search?' + params);
+      } else if (url.pathname === '/api/printing-scan' && req.method === 'GET') {
+        data = await scanPrintings(url.searchParams);
+      } else if (url.pathname === '/api/booster-sets' && req.method === 'GET') {
+        data = await boosterSets();
       } else if (url.pathname === '/api/printings' && req.method === 'GET') {
         const oracle = url.searchParams.get('oracle');
         const page = Number(url.searchParams.get('page') || 1);

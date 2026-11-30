@@ -102,7 +102,7 @@ test('ownership costs sort without changing allocations and fit long, empty and 
       await expect(cheapestEstimate).toContainText('€0.00');
       await expect(cheapestEstimate).not.toContainText('unpriced');
     } else {
-      await page.route('**/api/search?**',route=>route.fulfill({json:{data:[],has_more:false}}));
+      await page.route('**/api/printing-scan?**',route=>route.fulfill({json:{data:[],has_more:false}}));
       await page.getByRole('button',{name:'Check cheapest printings',exact:true}).click();
       await expect(cheapestEstimate).toContainText('Unavailable');
       await expect(cheapestEstimate).toContainText('17 unpriced copies');

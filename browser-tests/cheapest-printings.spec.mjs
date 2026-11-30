@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 import {prepareApp,cards} from './fixtures.mjs';
 
-test('cheapest scans retry one failed identity and apply reviewed regular printings safely',async({page,isMobile},testInfo)=>{
+test('cheapest scans retry a failed page and apply reviewed regular printings safely',async({page,isMobile},testInfo)=>{
   await prepareApp(page);
   await page.evaluate(()=>{
     const key='arcana.workspace.v2',data=JSON.parse(localStorage.getItem(key)),d=data.decks[0];
@@ -14,13 +14,15 @@ test('cheapest scans retry one failed identity and apply reviewed regular printi
   });
   await page.reload();
   const attempts=new Map();
-  await page.route('**/api/search?**',async route=>{
-    const params=new URL(route.request().url()).searchParams,id=params.get('q').match(/oracleid:([^ )]+)/)[1],pageNumber=Number(params.get('page'));
-    attempts.set(id,(attempts.get(id)||0)+1);
-    if(id===cards[1].oracle_id && attempts.get(id)===1){await route.fulfill({status:503,json:{error:'Temporary printing lookup failure'}});return;}
-    const card=cards.find(card=>card.oracle_id===id);
-    const last=id!==cards[0].oracle_id || pageNumber===5;
-    await route.fulfill({json:{data:[{...card,id:'cheaper-'+card.id,set:'low',games:['paper'],prices:{eur:last?'0.25':'9.00',usd:'0.50'}}],has_more:!last}});
+  await page.route('**/api/printing-scan?**',async route=>{
+    const params=new URL(route.request().url()).searchParams, ids=params.get('oracles').split(','), pageNumber=Number(params.get('page'));
+    expect(params.get('scope')).toBe('prices');
+    expect(ids).toEqual(cards.slice(0,4).map(card=>card.oracle_id));
+    attempts.set(pageNumber,(attempts.get(pageNumber)||0)+1);
+    if(pageNumber===5 && attempts.get(5)===1){await route.fulfill({status:503,json:{error:'Temporary printing lookup failure'}});return;}
+    const last=pageNumber===5;
+    const data=cards.slice(0,4).map(card=>({...card,id:'cheaper-'+card.id,set:'low',games:['paper'],prices:{eur:last?'0.25':'9.00',usd:'0.50'}}));
+    await route.fulfill({json:{data,has_more:!last}});
   });
   const open=async()=>{await page.getByRole('button',{name:'Smoke Garden',exact:true}).click();await page.getByRole('tab',{name:'Ownership & costs',exact:true}).click();};
   await open();
@@ -30,13 +32,13 @@ test('cheapest scans retry one failed identity and apply reviewed regular printi
   await page.getByRole('button',{name:'Check cheapest printings',exact:true}).press('Enter');
   const retry=page.getByRole('button',{name:'Retry incomplete scans',exact:true});
   await expect(retry).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('1 card scan needs retry');
-  await expect(page.getByText('Checked 3 of 4 cards.',{exact:true})).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('4 card scans need retry');
+  await expect(page.getByText('Checked 0 of 4 cards.',{exact:true})).toBeVisible();
   await expect(page.getByRole('row').filter({hasText:'A long card name'})).toContainText('Scan incomplete');
-  expect(attempts.get(cards[0].oracle_id)).toBe(5);
+  expect(attempts.get(5)).toBe(1);
   await retry.press('Enter');
   await expect(page.getByRole('button',{name:'Check cheapest printings',exact:true})).toBeVisible();
-  expect(attempts.get(cards[0].oracle_id)).toBe(5);expect(attempts.get(cards[1].oracle_id)).toBe(2);
+  expect([...attempts.values()]).toEqual([2,2,2,2,2]);
   expect(withoutTime((await stored()).decks[0])).toEqual(withoutTime(before.decks[0]));
   const apply=page.getByRole('button',{name:'Apply cheapest printings…',exact:true});
   if(isMobile)await apply.tap();else await apply.press('Enter');
