@@ -6,7 +6,8 @@ import { budgetPanel } from './budget-view.js';
 import { deckPrintingPrice, deckCurrency, isBasicLand, parseEuroQuote, COST_SYMBOLS, MAX_COST_AMOUNT, functionMemberships, suggestedFunctions, unassignedFunctionSuggestions, ownedPrintingPlan } from './core.js';
 import { isReservedFunctionGroup, renameFunctionGroup, deckExport, DECK_EXPORT_FIELDS, EXPORT_SECTIONS } from './core.js';
 import { addEntriesToCollection, deckCollectionReview, selectionCollectionFinish } from './core.js';
-import { cheapestPrintings, refreshPriceQuotes, cheapestDeckPlan } from './deck-prices.js';
+import { cheapestPrintings, refreshPriceQuotes, cheapestDeckPlan, priceIdentity } from './deck-prices.js';
+import { boosterDeck, buyingPanel, rankBoosterSets } from './booster-overlap.js';
 import { TYPE_CATALOG, KEYWORD_CATALOG } from './filter-catalog.js';
 import { comboDeck, staleComboData } from './core.js';
 
@@ -91,6 +92,8 @@ let legalityQueue = Promise.resolve();
 const costSorts = new WeakMap();
 const priceStates = new WeakMap();
 const cheapestPriceStates = new WeakMap();
+const boosterStates = new WeakMap();
+let runningCheapest, runningBooster;
 const current = () => decks.find(d => d.id === (view === 'explore' ? tracker.id : active));
 function saveTracker() {
   try { localStorage.setItem('arcana.explorer.v1', JSON.stringify(tracker)); }
@@ -177,6 +180,16 @@ function render() {
     else {const attribute=[...focused.attributes].find(a=>a.name.startsWith('data-'));if(attribute)focusSelector='['+attribute.name+'="'+CSS.escape(attribute.value)+'"]';}
   }
   const d = current();
+  if (runningCheapest && (runningCheapest.deck !== d || runningCheapest.key !== cheapestScanKey(d))) {
+    runningCheapest.controller.abort();
+    runningCheapest.status = 'cancelled';
+    runningCheapest = null;
+  }
+  if (runningBooster && (view !== 'deck' || deckTab !== 'buying' || runningBooster.deck !== d || runningBooster.key !== boosterDeck(d).key)) {
+    runningBooster.controller.abort();
+    runningBooster.status = 'cancelled';
+    runningBooster = null;
+  }
   const previousCombos = $('#combo-results');
   const openCombos = d && previousCombos?.dataset.deck === d.id
     ? [...previousCombos.querySelectorAll('details[open]')].map(details => details.id) : [];
@@ -1093,9 +1106,10 @@ function clearCollection(){
 function deckWorkspace(d, statistics, previousStatistics) {
   if(!d)return `<div class="library"><h1>No deck selected</h1><button class="secondary" data-view="decks">Back to My decks</button></div>`;
   const s=statistics ?? stats(d), report=legalityReport(d);
-  const tabs=[['cards','Cards'],['stats','Statistics'],['planning','Ownership & costs'],['checks','Checks']];
+  const tabs=[['cards','Cards'],['stats','Statistics'],['planning','Ownership & costs'],['buying','Buying'],['checks','Checks']];
+  const buying = deckTab === 'buying' ? boosterDeck(d) : null;
   const select=(key,label,values)=>`<label>${label}<select id="editor-${key}">${values.map(([v,l])=>`<option value="${esc(v)}" ${editorOptions[key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
-  return `<div class="deck-workspace"><header class="deck-editor-header"><button class="text-button library-back" data-view="decks">${icon('arrow',16)} Back to library</button><div class="deck-title-row"><h1 id="deck-title" tabindex="-1">${esc(d.name)}</h1><div class="workspace-actions">${deckMenu(d)}</div></div><div class="deck-editor-meta"><span class="format-badge">${esc(formatLabel(d.format))}</span><span aria-label="Deck zone counts">${s.total} in playing deck${d.format==='commander'?` (${zoneCount(d,'command')} command + ${zoneCount(d,'main')} main)`:` · ${zoneCount(d,'main')} main · ${zoneCount(d,'command')} command`} · ${zoneCount(d,'sideboard')} sideboard · ${zoneCount(d,'maybeboard')} maybeboard</span>${identitySummary(d,true)}${bracketControl(d)}</div></header><div class="deck-tabs" role="tablist" aria-label="Deck sections">${tabs.map(([key,label])=>`<button role="tab" id="deck-tab-${key}" aria-controls="deck-panel-${key}" aria-selected="${deckTab===key}" tabindex="${deckTab===key?0:-1}" data-tab="${key}">${label}</button>`).join('')}</div><div class="editor-content" id="deck-panel-${deckTab}" role="tabpanel" aria-labelledby="deck-tab-${deckTab}" tabindex="0">${deckTab==='stats'?statPanel(s, d, previousStatistics?.dataset.statisticsDeck === d.id ? previousStatistics : null):deckTab==='planning'?budgetPanel(d,collection,priceStates.get(d),cheapestPriceStates.get(d),costSorts.get(d)):deckTab==='checks'?checksPanel(d,report):`${quickAddMarkup(d)}<div class="editor-controls">${select('layout','View',[['visual-horizontal','Horizontal visual cards'],['visual-vertical','Vertical visual cards'],['text-horizontal','Horizontal text'],['text-vertical','Vertical text']])}${select('group','Group by',[['type','Type'],['role','Function'],['none','No grouping']])}${select('order','Sort by',[['name','Name (A–Z)'],['mana','Mana value (low first)'],['quantity','Quantity (most first)'],['price','Price '+currencySymbol(deckCurrency(d))+' (low first)'],['price-desc','Price '+currencySymbol(deckCurrency(d))+' (high first)'],['power','Power (low first)'],['power-desc','Power (high first)'],['toughness','Toughness (low first)'],['toughness-desc','Toughness (high first)']])}<div class="deck-filter-mode"><label class="deck-text-filter" for="editor-search">Filter cards<input id="editor-search" type="search" value="${esc(editorOptions.search)}" placeholder="Name, type or function" maxlength="300"></label><label class="deck-mode">Mode<select id="editor-mode"><option value="default">Default</option><option value="select"${selectionDeck === d ? ' selected' : ''}>Select</option></select></label></div><button class="text-button" data-action="clear-deck-filters">Clear filter</button>${editorOptions.layout.startsWith('visual') ? deckOwnershipControl() : ''}</div>${selectionDeck === d ? '<p class="hint deck-selection-hint" id="deck-selection-hint">Select cards to include all copies of each entry, across any zone.</p>' : ''}${deckCards(d)}${selectionDeck === d ? batchBar() : ''}`}</div>${tabs.filter(([key])=>key!==deckTab).map(([key])=>`<div id="deck-panel-${key}" role="tabpanel" aria-labelledby="deck-tab-${key}" tabindex="0" hidden></div>`).join('')}</div>`;
+  return `<div class="deck-workspace"><header class="deck-editor-header"><button class="text-button library-back" data-view="decks">${icon('arrow',16)} Back to library</button><div class="deck-title-row"><h1 id="deck-title" tabindex="-1">${esc(d.name)}</h1><div class="workspace-actions">${deckMenu(d)}</div></div><div class="deck-editor-meta"><span class="format-badge">${esc(formatLabel(d.format))}</span><span aria-label="Deck zone counts">${s.total} in playing deck${d.format==='commander'?` (${zoneCount(d,'command')} command + ${zoneCount(d,'main')} main)`:` · ${zoneCount(d,'main')} main · ${zoneCount(d,'command')} command`} · ${zoneCount(d,'sideboard')} sideboard · ${zoneCount(d,'maybeboard')} maybeboard</span>${identitySummary(d,true)}${bracketControl(d)}</div></header><div class="deck-tabs" role="tablist" aria-label="Deck sections">${tabs.map(([key,label])=>`<button role="tab" id="deck-tab-${key}" aria-controls="deck-panel-${key}" aria-selected="${deckTab===key}" tabindex="${deckTab===key?0:-1}" data-tab="${key}">${label}</button>`).join('')}</div><div class="editor-content" id="deck-panel-${deckTab}" role="tabpanel" aria-labelledby="deck-tab-${deckTab}" tabindex="0">${deckTab==='stats'?statPanel(s, d, previousStatistics?.dataset.statisticsDeck === d.id ? previousStatistics : null):deckTab==='planning'?budgetPanel(d,collection,priceStates.get(d),cheapestPriceStates.get(d),costSorts.get(d)):buying?buyingPanel(buying,boosterStates.get(d)?.key===buying.key?boosterStates.get(d):null):deckTab==='checks'?checksPanel(d,report):`${quickAddMarkup(d)}<div class="editor-controls">${select('layout','View',[['visual-horizontal','Horizontal visual cards'],['visual-vertical','Vertical visual cards'],['text-horizontal','Horizontal text'],['text-vertical','Vertical text']])}${select('group','Group by',[['type','Type'],['role','Function'],['none','No grouping']])}${select('order','Sort by',[['name','Name (A–Z)'],['mana','Mana value (low first)'],['quantity','Quantity (most first)'],['price','Price '+currencySymbol(deckCurrency(d))+' (low first)'],['price-desc','Price '+currencySymbol(deckCurrency(d))+' (high first)'],['power','Power (low first)'],['power-desc','Power (high first)'],['toughness','Toughness (low first)'],['toughness-desc','Toughness (high first)']])}<div class="deck-filter-mode"><label class="deck-text-filter" for="editor-search">Filter cards<input id="editor-search" type="search" value="${esc(editorOptions.search)}" placeholder="Name, type or function" maxlength="300"></label><label class="deck-mode">Mode<select id="editor-mode"><option value="default">Default</option><option value="select"${selectionDeck === d ? ' selected' : ''}>Select</option></select></label></div><button class="text-button" data-action="clear-deck-filters">Clear filter</button>${editorOptions.layout.startsWith('visual') ? deckOwnershipControl() : ''}</div>${selectionDeck === d ? '<p class="hint deck-selection-hint" id="deck-selection-hint">Select cards to include all copies of each entry, across any zone.</p>' : ''}${deckCards(d)}${selectionDeck === d ? batchBar() : ''}`}</div>${tabs.filter(([key])=>key!==deckTab).map(([key])=>`<div id="deck-panel-${key}" role="tabpanel" aria-labelledby="deck-tab-${key}" tabindex="0" hidden></div>`).join('')}</div>`;
 }
 function quickAddMarkup(d) {
   return `<section class="quick-add" aria-label="Quick add to ${esc(d.name)}"><div class="owned-search-wrap"><label for="quick-add-name">Quick add card<input id="quick-add-name" type="search" role="combobox" aria-autocomplete="list" aria-controls="quick-add-matches" aria-expanded="false" aria-describedby="quick-add-status" autocomplete="off" maxlength="200" placeholder="e.g. Sol Ring"></label><div id="quick-add-matches" class="owned-suggestions" role="listbox" aria-label="Card name suggestions" hidden></div></div><p id="quick-add-status" class="hint" role="status"></p></section>`;
@@ -2800,6 +2814,7 @@ $('#app').addEventListener('click',async e=>{
   if(action==='refresh')refresh();
   if(action==='refresh-prices')await refreshPrices();
   if(action==='cheapest-prices')await checkCheapestPrices();
+  if(action==='scan-booster-sets')await checkBoosterSets();
   if(action==='apply-cheapest')applyCheapestDialog();
   if(action==='match-owned')matchOwnedDialog();
   if(action==='add-owned')collectionLotDialog();
@@ -3345,43 +3360,83 @@ async function refreshPrices(d=current()){
     priceStates.set(d,{status:'fresh',kept});render();toast(storageError?'Prices kept for this session. Export a workspace copy.':'Stored '+currencySymbol(currency)+' prices checked.');
   }catch(error){if(deckCurrency(d)!==currency||priceStates.get(d)!==state)return;priceStates.set(d,{status:'failed',error:error.message});render();}
 }
+function fetchPrintingPage(scope, signal) {
+  return (ids, page) => api('/api/printing-scan?' + new URLSearchParams({scope, oracles:ids.join(','), page}), {signal});
+}
+
+async function checkBoosterSets() {
+  const deck = current();
+  if (!deck || deckTab !== 'buying') return;
+  if (runningBooster) {
+    runningBooster.controller.abort();
+    runningBooster.status = 'cancelled';
+    runningBooster = null;
+    render();
+    return;
+  }
+  const { ids, key } = boosterDeck(deck);
+  if (!ids.length) return;
+  const controller = new AbortController();
+  const state = { deck, key, controller, status:'loading', completed:0 };
+  runningBooster = state;
+  boosterStates.set(deck, state);
+  render();
+  try {
+    const sets = await api('/api/booster-sets', { signal:controller.signal });
+    controller.signal.throwIfAborted();
+    const result = await rankBoosterSets(ids, sets, fetchPrintingPage('sets', controller.signal), {
+      signal:controller.signal,
+      onProgress: completed => {
+        state.completed = completed;
+        const progress = $('#buying-progress');
+        if (progress && runningBooster === state) progress.textContent = `Checked ${completed} of ${ids.length} cards…`;
+      },
+    });
+    if (runningBooster !== state) return;
+    Object.assign(state, result, {status:'done'});
+  } catch (error) {
+    if (runningBooster !== state) return;
+    Object.assign(state, {status:'failed', error:error.message});
+  }
+  runningBooster = null;
+  render();
+}
+
+const cheapestCards = deck => deck.cards.map(entry => entry.card).filter(card => !isBasicLand(card));
+const cheapestScanKey = deck => JSON.stringify([deckCurrency(deck), [...new Set(cheapestCards(deck).map(priceIdentity).filter(Boolean))].sort()]);
+
 async function checkCheapestPrices(d=current()) {
   if (!d) return;
   const currency=deckCurrency(d),previous=cheapestPriceStates.get(d);
   if (previous?.status==='checking') {
     previous.controller.abort();
     previous.status='cancelled';
+    runningCheapest=null;
     render();
     return;
   }
   const controller=new AbortController();
-  const resume=previous?.currency===currency && ['cancelled','failed'].includes(previous.status);
-  const state={currency,quotes:new Map(previous?.currency===currency?previous.quotes:[]),completed:new Set(resume?previous.completed:[]),errors:new Map(resume?previous.errors:[]),status:'checking',controller};
+  const key=cheapestScanKey(d);
+  const resume=previous?.key===key && ['cancelled','failed'].includes(previous.status);
+  const state={deck:d,key,currency,quotes:new Map(previous?.currency===currency?previous.quotes:[]),completed:new Set(resume?previous.completed:[]),errors:new Map(resume?previous.errors:[]),status:'checking',controller};
   cheapestPriceStates.set(d,state);
+  runningCheapest=state;
   render();
   try {
-    const quotes=await cheapestPrintings(d.cards.filter(entry=>!isBasicLand(entry.card)).map(entry=>entry.card),async(q,page)=>{
-      if (!decks.includes(d)) controller.abort();
-      controller.signal.throwIfAborted();
-      try {return await api('/api/search?'+new URLSearchParams({q,page,order:'name'}),{signal:controller.signal});}
-      catch(error){
-        if(error.status===404&&/no cards|0 cards|didn.t match any cards/i.test(error.message))return {data:[],has_more:false};
-        throw error;
-      }
-    },currency,{state,signal:controller.signal,onProgress:progress=>{
+    const quotes=await cheapestPrintings(cheapestCards(d),fetchPrintingPage('prices', controller.signal),currency,{state,signal:controller.signal,onProgress:progress=>{
       if(controller.signal.aborted || cheapestPriceStates.get(d)!==state)return;
       state.progress=progress;
       if(view==='deck'&&current()===d&&deckTab==='planning'){
         const status=$('#cheapest-progress');
-        if(status)status.textContent=`Checked ${progress.completed} of ${progress.total} cards.${progress.page?' '+progress.name+' · page '+progress.page:''}`;
+        if(status)status.textContent=`Checked ${progress.completed} of ${progress.total} cards.${progress.page?' Checking page '+progress.page+'…':''}`;
       }
     }});
-    if(controller.signal.aborted||!decks.includes(d)||deckCurrency(d)!==currency)return;
-    Object.assign(state,{quotes,checkedAt:new Date().toISOString(),status:state.errors.size?'failed':'done'});
+    if(controller.signal.aborted||runningCheapest!==state||!decks.includes(d)||cheapestScanKey(d)!==key)return;
+    Object.assign(state,{quotes,checkedAt:new Date().toISOString(),status:state.errors.size?'failed':'done',error:state.errors.values().next().value});
   } catch(error) {
     if(controller.signal.aborted||!decks.includes(d))return;
     Object.assign(state,{status:'failed',error:error.message});
-  }
+  } finally { if (runningCheapest===state) runningCheapest=null; }
   if(view==='deck'&&current()===d&&deckTab==='planning')render();
 }
 function applyCheapestDialog(d=current()){

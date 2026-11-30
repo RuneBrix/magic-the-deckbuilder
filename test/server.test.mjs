@@ -72,6 +72,38 @@ test('printing proxy fixes upstream identity/scope, supports pagination and shar
   }finally{child.kill();}
 });
 
+test('printing scans use bounded printing-unique searches and return genuine empty results', async () => {
+  const first = '00000000-0000-4000-8000-000000000001', second = '00000000-0000-4000-8000-000000000002';
+  const stub = `globalThis.fetch = async url => {
+    const u = new URL(url), p = u.searchParams;
+    if (u.origin !== 'https://api.scryfall.com' || u.pathname !== '/cards/search') throw Error('Unexpected upstream route');
+    const prices = p.get('q').endsWith(' lang:en is:nonfoil');
+    if (p.get('q') === 'game:paper (oracleid:${second}) lang:en is:nonfoil') return { ok:false, status:404, json:async()=>({ details:'Your query did not match any cards.' }) };
+    const expected = 'game:paper (oracleid:${first} OR oracleid:${second})' + (prices ? ' lang:en is:nonfoil' : '');
+    if (p.get('q') !== expected || p.get('unique') !== 'prints' || p.get('order') !== 'set') throw Error('Unexpected scan query');
+    if (['include_multilingual','include_variations'].some(key => p.get(key) !== (prices ? null : 'true'))) throw Error('Unexpected scan scope');
+    if (p.get('page') !== '1') return { ok:false, status:404, json:async()=>({ details:'Your query did not match any cards.' }) };
+    return { ok:true, json:async()=>({ has_more:true, data:[{oracle_id:'${first}',set:'tst',prices:{eur:'1.00'}}] }) };
+  }; await import('./server.mjs');`;
+  const child = spawn(process.execPath, ['--input-type=module','--eval',stub], { cwd:new URL('../',import.meta.url), env:{...process.env,PORT:'0'}, stdio:['ignore','pipe','pipe'] });
+  try {
+    const [output] = await once(child.stdout, 'data', {signal:AbortSignal.timeout(5000)});
+    const base = 'http://127.0.0.1:' + output.toString().match(/localhost:(\d+)/)[1] + '/api/printing-scan?';
+    const oracles = [second, first, first].join(',');
+    for (const invalid of [{oracles:'x'}, {oracles:Array(26).fill(first).join(',')}, {page:1001}, {scope:'other'}]) {
+      assert.equal((await fetch(base + new URLSearchParams({oracles,scope:'prices',...invalid}))).status,400);
+    }
+    const prices = base + new URLSearchParams({oracles,scope:'prices'});
+    const sets = base + new URLSearchParams({oracles,scope:'sets'});
+    assert.deepEqual(await (await fetch(prices)).json(), {has_more:true,data:[{oracle_id:first,set:'tst',prices:{eur:'1.00'}}]});
+    assert.deepEqual(await (await fetch(sets)).json(), {has_more:true,data:[{oracle_id:first,set:'tst'}]});
+    assert.equal((await fetch(prices+'&page=2')).status,404);
+    const empty = await fetch(base + new URLSearchParams({oracles:second,scope:'prices'}));
+    assert.equal(empty.status,200);
+    assert.deepEqual(await empty.json(), {data:[],has_more:false});
+  } finally { child.kill(); }
+});
+
 
 test('collection proxy forwards bounded exact printing ids without name substitution and shares caching',async()=>{
   const id='00000000-0000-0000-0000-000000000001';

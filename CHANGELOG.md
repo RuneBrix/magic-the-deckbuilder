@@ -1,5 +1,10 @@
 # Changelog
 
+## Booster set overlap and faster printing checks — 2026-11-30
+
+- Use Buying to rank booster sets by how many distinct nonbasic Main deck and Command zone cards have a printing in each set (#268).
+- Check cheapest printings with fewer Scryfall requests. Completed results survive cancellation and retry, and minima still account for every result page (#279).
+
 ## Printings and deck collection review — 2026-11-30
 
 - Pick a set and collector number in an overlay with set symbols, ownership markers and pagination at the end of the list. Choose the printing language separately in Card details and the in-deck editor (#266).

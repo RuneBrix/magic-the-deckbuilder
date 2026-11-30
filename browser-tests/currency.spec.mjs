@@ -39,7 +39,7 @@ test('deck currency and basic-land exclusions stay consistent across costs, Card
   await expect(costs).toContainText('$751.50');
   await expect(costs).toContainText('1 unpriced copy');
   await expect(page.getByRole('button',{name:'Refresh $ prices',exact:true})).toBeVisible();
-  await page.route('**/api/search?**',route=>route.fulfill({json:{data:cards.slice(0,2).map(card=>({...card,games:['paper']})),has_more:false}}));
+  await page.route('**/api/printing-scan?**',route=>route.fulfill({json:{data:cards.slice(0,2).map(card=>({...card,games:['paper']})),has_more:false}}));
   await page.getByRole('button',{name:'Check cheapest printings',exact:true}).click();
   await expect(page.getByRole('button',{name:'Check cheapest printings',exact:true})).toBeVisible();
   const cheapest=costs.getByRole('row').filter({hasText:'Cheapest printings for missing copies'});

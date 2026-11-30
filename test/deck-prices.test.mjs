@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { cheapestPrintings, cheapestDeckPlan } from '../public/deck-prices.js';
+import { PRINTING_BATCH_SIZE } from '../public/printing-scan.js';
 
 const identity = number => `00000000-0000-4000-8000-${String(number).padStart(12, '0')}`;
 const printing = (id, eur, fields) => ({ oracle_id: identity(id), games: ['paper'], lang: 'en', finishes: ['nonfoil'], prices: { eur }, ...fields });
@@ -14,58 +15,60 @@ test('cheapest printing uses exact rules identities and the lowest eligible quot
   const requests = [];
   const candidates = [printing(1,'2.50'), printing(2,null), printing(2,'10000000.01'), printing(1,'0.01',{lang:'ja'}),
     printing(1,'0.02',{games:['arena']}), printing(1,'0.03',{finishes:['foil']}), printing(3,'0.01')];
-  const winner = printing(1,'0.33',{collector_number:'42'});
+  const winner = printing(1,'0.33',{collector_number:'42',oracle_id:undefined,card_faces:[{oracle_id:identity(1)},{oracle_id:identity(1)}]});
   const quotes = await cheapestPrintings([printing(1,null), printing(2,null), printing(1,null), {name:'No rules ID'}], async (query,page) => {
     requests.push({query,page});
     return page === 1 ? {data:candidates,has_more:true} : {data:[winner],has_more:false};
   });
-  assert.deepEqual(requests.map(request => request.page),[1,2,1,2]);
-  assert.equal(requests[0].query,`game:paper lang:en is:nonfoil unique:prints (oracleid:${identity(1)})`);
+  assert.deepEqual(requests.map(request => request.page),[1,2]);
+  assert.deepEqual(requests[0].query,[identity(1),identity(2)]);
   assert.deepEqual([...quotes],[[identity(1),{cents:33,card:winner}],[identity(2),null]]);
 });
 
-test('one failed identity does not discard completed results and retry scans only unfinished cards', async () => {
-  const cards=Array.from({length:9},(_,i)=>printing(i+1,'0.00'));
+test('one failed batch does not discard completed results and retry scans only unfinished cards', async () => {
+  const cards=Array.from({length:PRINTING_BATCH_SIZE+1},(_,i)=>printing(i+1,'0.00'));
+  const last=cards.at(-1).oracle_id;
   const state={},calls=[];
-  await cheapestPrintings(cards,async query=>{
-    const id=query.match(/oracleid:([^ )]+)/)[1];calls.push(id);
-    if(id===identity(1))throw Error('Offline');
-    return {data:cards,has_more:false};
+  await cheapestPrintings(cards,async (ids,page)=>{
+    calls.push(ids);
+    if(ids.includes(last) && page===2)throw Error('Offline');
+    return {data:cards,has_more:ids.includes(last)};
   },'EUR',{state});
-  assert.equal(state.completed.size,8);
-  assert.equal(state.errors.get(identity(1)),'Offline');
-  assert.equal(state.quotes.get(identity(1)).incomplete,true);
-  assert.equal(state.quotes.get(identity(9)).cents,0);
+  assert.equal(state.completed.size,PRINTING_BATCH_SIZE);
+  assert.equal(state.errors.get(last),'Offline');
+  assert.equal(state.quotes.get(last).incomplete,true);
+  assert.equal(state.quotes.get(identity(1)).cents,0);
   calls.length=0;
-  await cheapestPrintings(cards,async query=>{calls.push(query);return {data:[cards[0]],has_more:false};},'EUR',{state});
-  assert.equal(calls.length,1);assert.match(calls[0],new RegExp(identity(1)));
-  assert.equal(state.errors.size,0);assert.equal(state.completed.size,9);
+  await cheapestPrintings(cards,async ids=>{calls.push(ids);return {data:[cards.at(-1)],has_more:false};},'EUR',{state});
+  assert.deepEqual(calls,[[last]]);
+  assert.equal(state.errors.size,0);assert.equal(state.completed.size,cards.length);
 });
 
 test('scans cover more than 200 identities and deterministic ties, and distinguish no quote',async()=>{
   const cards=Array.from({length:205},(_,i)=>printing(i+1,'1.00'));
   const state={};let requests=0;
-  await cheapestPrintings(cards,async query=>{
+  await cheapestPrintings(cards,async ids=>{
     requests++;
-    const id=query.match(/oracleid:([^ )]+)/)[1],card=cards.find(card=>card.oracle_id===id);
-    return {data:[{...card,id:'b'},{...card,id:'a'},...(id===identity(1)?[{...card,id:'cheaper',prices:{eur:'0.25'}}]:[])],has_more:false};
+    const data=cards.filter(card=>ids.includes(card.oracle_id)).flatMap(card=>[{...card,id:'b'},{...card,id:'a'},...(card.oracle_id===identity(1)?[{...card,id:'cheaper',prices:{eur:'0.25'}}]:[])]);
+    return {data,has_more:false};
   },'EUR',{state});
-  assert.equal(requests,205);assert.equal(state.quotes.size,205);
+  assert.equal(requests,Math.ceil(cards.length/PRINTING_BATCH_SIZE));assert.equal(state.quotes.size,205);
   assert.equal(state.quotes.get(identity(1)).cents,25);assert.equal(state.quotes.get(identity(205)).card.id,'a');
   const empty=await cheapestPrintings([cards[0]],async()=>({data:[],has_more:false}));
   assert.equal(empty.get(identity(1)),null);
 });
 
-test('cancellation retains complete cards, never exposes a partial minimum and resumes the interrupted card',async()=>{
-  const cards=[printing(1,'1.00'),printing(2,'2.00')],controller=new AbortController(),state={};
-  await assert.rejects(cheapestPrintings(cards,async query=>{
-    if(query.includes(identity(1)))return {data:[cards[0]],has_more:false};
-    controller.abort();return {data:[cards[1]],has_more:true};
+test('cancellation retains complete cards, never exposes a partial minimum and resumes the interrupted batch',async()=>{
+  const cards=Array.from({length:PRINTING_BATCH_SIZE+1},(_,i)=>printing(i+1,i<PRINTING_BATCH_SIZE?'1.00':'2.00'));
+  const last=cards.at(-1),controller=new AbortController(),state={};
+  await assert.rejects(cheapestPrintings(cards,async ids=>{
+    if(ids.includes(identity(1)))return {data:cards.slice(0,-1),has_more:false};
+    controller.abort();return {data:[last],has_more:true};
   },'EUR',{state,signal:controller.signal}),{name:'AbortError'});
-  assert.equal(state.quotes.size,1);assert.equal(state.quotes.get(identity(1)).cents,100);
+  assert.equal(state.quotes.size,PRINTING_BATCH_SIZE);assert.equal(state.quotes.get(identity(1)).cents,100);
   let requests=0;
-  await cheapestPrintings(cards,async()=>{requests++;return {data:[cards[1]],has_more:false};},'EUR',{state});
-  assert.equal(requests,1);assert.equal(state.quotes.get(identity(2)).cents,200);
+  await cheapestPrintings(cards,async()=>{requests++;return {data:[last],has_more:false};},'EUR',{state});
+  assert.equal(requests,1);assert.equal(state.quotes.get(last.oracle_id).cents,200);
 });
 
 test('failed rechecks retain last-complete quotes and malformed, throttled and excessive pages remain incomplete',async()=>{

@@ -29,7 +29,7 @@ async function noOverflow(page) {
 
 test('deck tabs provide one Tab stop, named panels and automatic arrow activation', async ({ page, isMobile }, testInfo) => {
   await openDeck(page);
-  const labels = ['Cards', 'Statistics', 'Ownership & costs', 'Checks'];
+  const labels = ['Cards', 'Statistics', 'Ownership & costs', 'Buying', 'Checks'];
   const tab = name => page.getByRole('tab', { name, exact: true });
   const snapshots = [];
   const check = async name => {
@@ -49,9 +49,9 @@ test('deck tabs provide one Tab stop, named panels and automatic arrow activatio
   };
   await tab('Cards').focus();
   for (const key of ['ArrowRight', 'ArrowLeft']) {
-    for (let step = 1; step <= 4; step++) {
+    for (let step = 1; step <= labels.length; step++) {
       await page.keyboard.press(key);
-      const index = (key === 'ArrowRight' ? step : 4 - step) % 4;
+      const index = (key === 'ArrowRight' ? step : labels.length - step) % labels.length;
       await check(labels[index]);
     }
   }
