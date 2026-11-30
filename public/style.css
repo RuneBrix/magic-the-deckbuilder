@@ -924,6 +924,13 @@ input::placeholder,textarea::placeholder{color:var(--muted);font-style:italic;fo
 .bracket-review p,.bracket-review ul{margin-top:14px;line-height:1.7;overflow-wrap:anywhere}
 .bracket-review .bracket-suggestion{padding:14px 16px;border-radius:4px}
 .bracket-review .bracket-conflict{color:var(--warning)}
+.combo-review{margin-top:24px;padding-top:18px;border-top:1px solid var(--line)}
+.combo-review h4{margin:0;font-size:1rem}
+.combo-review button{margin-top:10px}
+.combo-review h5{margin:18px 0 0;font-size:.9rem}
+.combo-match{margin:8px 0}
+.combo-match summary{cursor:pointer;min-height:44px;align-content:center}
+.combo-match p{margin:5px 0 5px 16px}
 
 @media(max-width:600px){.explorer .page-heading{align-items:flex-start;flex-wrap:wrap}.bracket-control{max-width:none}}
 

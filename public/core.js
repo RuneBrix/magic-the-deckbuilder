@@ -220,21 +220,52 @@ export function setEntryPrinting(deck, key, printing, finish) {
   return entry;
 }
 export const BRACKETS = {1:'Exhibition',2:'Core',3:'Upgraded',4:'Optimized',5:'cEDH'};
-export function bracketReport(deck, snapshot=COMMANDER_BRACKETS, now=Date.now()) {
+const bracketEntries = deck => deck.cards.filter(entry => ['main','command'].includes(zoneFor(entry)));
+export const staleComboData = (timestamp, now=Date.now()) => {
+  const age = now - Date.parse(timestamp);
+  return !Number.isFinite(age) || age < -86_400_000 || age > 7 * 86_400_000;
+};
+export function comboDeck(deck) {
+  const counts = new Map();
+  let missing = false;
+  for (const entry of bracketEntries(deck)) {
+    const id = entry.card?.oracle_id;
+    if (typeof id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) || !Number.isSafeInteger(entry.qty) || entry.qty < 1) {
+      missing = true;
+      continue;
+    }
+    const oracle = id.toLowerCase();
+    if (!counts.has(oracle)) counts.set(oracle, [oracle, 0, 0]);
+    const row = counts.get(oracle);
+    row[1] += entry.qty;
+    if (zoneFor(entry) === 'command') row[2] += entry.qty;
+  }
+  return { cards: [...counts.values()].sort(([a], [b]) => a.localeCompare(b)), missing };
+}
+export function bracketReport(deck, snapshot=COMMANDER_BRACKETS, now=Date.now(), combos) {
   const verified=Date.parse(snapshot?.verifiedAt), age=(now-verified)/86_400_000;
   const available=Boolean(snapshot && Array.isArray(snapshot.names) && snapshot.names.length && snapshot.names.every(n=>typeof n==='string' && n.trim()) && Number.isFinite(age) && age>=-1 && Number.isFinite(snapshot.reviewAfterDays));
   const stale=available && age>snapshot.reviewAfterDays;
   const normalize=name=>name.trim().replaceAll('’',"'").toLowerCase();
   const names=new Map(available?snapshot.names.map(name=>[normalize(name),name]):[]), matches=new Map();
-  for(const entry of deck.cards.filter(e=>zoneFor(e)!=='sideboard' && zoneFor(e)!=='maybeboard')) {
+  const entries=bracketEntries(deck);
+  for(const entry of entries) {
     if(typeof entry.card?.name!=='string' || !Number.isInteger(entry.qty) || entry.qty<1)continue;
     const name=names.get(normalize(entry.card.name.split(' // ')[0]));
     if(name){const item=matches.get(name)||{name,qty:0,zones:[]};item.qty+=entry.qty;if(!item.zones.includes(zoneFor(entry)))item.zones.push(zoneFor(entry));matches.set(name,item);}
   }
   const count=[...matches.values()].reduce((sum,m)=>sum+m.qty,0);
-  const missing=deck.cards.some(e=>zoneFor(e)!=='sideboard' && zoneFor(e)!=='maybeboard' && (typeof e.card?.name!=='string' || !e.card.name.trim() || !Number.isInteger(e.qty) || e.qty<1));
-  const canSuggest=available && !stale && !missing && deck.format==='commander' && deck.cards.some(e=>zoneFor(e)!=='sideboard' && zoneFor(e)!=='maybeboard');
-  return {available,stale,missing,count,matches:[...matches.values()],range:canSuggest&&count>0?(count<=3?[3,5]:[4,5]):null,canSuggest};
+  const missing=entries.some(e=>typeof e.card?.name!=='string' || !e.card.name.trim() || !Number.isInteger(e.qty) || e.qty<1);
+  const canSuggest=available && !stale && !missing && deck.format==='commander' && entries.length>0;
+  const freshCombos=combos && !staleComboData(combos.timestamp,now);
+  let suggestion=null;
+  if(canSuggest) {
+    if(count>3) suggestion={bracket:4,reason:'More than three Game Changers.'};
+    else if(freshCombos && combos.early) suggestion={bracket:4,reason:'A known early two-card infinite combo.'};
+    else if(freshCombos && !combos.incomplete && !combos.uncertain) suggestion={bracket:3,reason:'At most three Game Changers and no known early two-card infinite combo.'};
+  }
+  const provisional=canSuggest && !suggestion && (!freshCombos || (combos.incomplete===true && !combos.uncertain));
+  return {available,stale,missing,count,matches:[...matches.values()],suggestion,provisional,hasPlayingCards:entries.length>0};
 }
 // One primary group per entry; multi-type filters still recognize every type on the deck-facing side.
 const TYPE_PRIORITY=['Land','Creature','Planeswalker','Instant','Sorcery','Artifact','Enchantment','Battle','Conspiracy','Dungeon','Phenomenon','Plane','Scheme','Vanguard','Kindred'];

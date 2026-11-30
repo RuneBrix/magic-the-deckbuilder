@@ -41,6 +41,8 @@ export async function prepareApp(page) {
     if (url.pathname === '/api/collection') {
       const request = route.request().postDataJSON();
       data = { data: cards.filter(card => request.ids?.includes(card.id) || request.names?.includes(card.name)), not_found: [] };
+    } else if (url.pathname === '/api/commander-combos') {
+      data = { timestamp: new Date().toISOString(), total: 0, matches: [], early: false, uncertain: false };
     } else if (url.pathname === '/api/printings') {
       data = { data: cards.filter(card => card.oracle_id === url.searchParams.get('oracle')), has_more: false };
     } else if (url.pathname === '/api/search') {

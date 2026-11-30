@@ -274,7 +274,7 @@ test('deck navigation, sticky header, statistics and ownership fit the viewport'
   await page.getByRole('tab', { name: 'Checks', exact: true }).click();
   const bracket=page.getByRole('region',{name:'Commander bracket discussion'});
   await expect(bracket.getByText('0 Game Changers in deck',{exact:true})).toBeVisible();
-  await expect(bracket.getByRole('link',{name:'Official Commander guidance'})).toBeVisible();
+  await expect(bracket.getByRole('region',{name:'Infinite combos in deck'})).toContainText('No infinite combos found.');
   await noPageOverflow(page);
   await page.getByRole('button', { name: 'Back to library', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'My decks', exact: true })).toBeVisible();

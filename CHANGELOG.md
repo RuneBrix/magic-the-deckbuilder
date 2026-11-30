@@ -1,5 +1,10 @@
 # Changelog
 
+## Commander combo evidence — 2026-11-29
+
+- Open Commander Checks to see infinite combos automatically, with card counts, ingredients and conditions. Matching uses Commander Spellbook’s public recipes and keeps deck data local (#276).
+- See Suggested Bracket 3 or 4+ when the evidence supports it. Checks shows a provisional Bracket 3 while combo evidence is pending or unavailable, and flags unresolved timing when it affects the suggestion (#277).
+
 ## Companion and Commander Checks — 2026-11-28
 
 - Designate or clear a companion from its Sideboard card options on Cards. Checks continues to evaluate the companion’s restrictions (#275).

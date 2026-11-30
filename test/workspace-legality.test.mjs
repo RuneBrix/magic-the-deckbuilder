@@ -170,17 +170,17 @@ test('an import replacing entry objects during refresh keeps newer facts without
   assert.equal(w.writes.length,0);
 });
 
-test('manual bracket assignment is explicit, preserved by duplication/backups and displayed separately from discussion ranges',()=>{
+test('manual bracket assignment is preserved by duplication and displayed separately from suggestions',()=>{
   const w=workspace({savedDecks:JSON.stringify([editorDeck()])});
   w.context.bracketReport=d=>core.bracketReport(d,core.COMMANDER_BRACKETS,Date.parse('2026-10-29T12:00:00Z'));
   vm.runInContext("view='deck';deckTab='checks';render()",w.context);
   w.node('#assigned-bracket').change({target:{value:'2'}});
   assert.equal(vm.runInContext('decks[0].bracket',w.context),2);
   assert.match(w.node('#app').innerHTML,/Player assigned:<\/strong> Bracket 2/);
-  vm.runInContext("decks[0].cards[1].card.name='Farewell';render();duplicateDeck(decks[0])",w.context);
+  vm.runInContext("decks[0].cards[1].card.name='Farewell';decks[0].cards[1].qty=4;render();duplicateDeck(decks[0])",w.context);
   assert.equal(vm.runInContext('decks[0].bracket',w.context),2);assert.equal(vm.runInContext('decks[1].bracket',w.context),2);
-  assert.match(w.node('#app').innerHTML,/Suggested discussion range · Brackets 3–5/);
-  assert.match(w.node('#app').innerHTML,/below this count-based range/);
+  assert.match(w.node('#app').innerHTML,/Suggested Bracket 4\+/);
+  assert.match(w.node('#app').innerHTML,/below this suggestion/);
   assert.doesNotThrow(()=>core.validateBackup(JSON.parse(vm.runInContext('JSON.stringify(decks)',w.context))));
   vm.runInContext("view='decks';render()",w.context);assert.match(w.node('#app').innerHTML,/Bracket 2 · Core/);assert.doesNotMatch(w.node('#app').innerHTML,/Player assigned:/);
   vm.runInContext("view='deck';render()",w.context);w.node('#assigned-bracket').change({target:{value:''}});
@@ -193,14 +193,14 @@ test('stale and missing bracket data stay visibly unavailable rather than produc
   w.context.bracketReport=d=>core.bracketReport(d,null,Date.parse('2026-10-29'));
   vm.runInContext("view='deck';deckTab='checks';render()",w.context);
   assert.match(w.node('#app').innerHTML,/Bracket data is unavailable/);
-  assert.doesNotMatch(w.node('#app').innerHTML,/Suggested discussion range/);
+  assert.doesNotMatch(w.node('#app').innerHTML,/Suggested Bracket/);
   w.context.bracketReport=d=>core.bracketReport(d,core.COMMANDER_BRACKETS,Date.parse('2027-02-01'));
   vm.runInContext('render()',w.context);assert.match(w.node('#app').innerHTML,/Bracket data is outdated/);
   assert.match(w.node('#app').innerHTML,/Player assigned:<\/strong> Bracket 2/);
   assert.equal(vm.runInContext('decks[0].bracket',w.context),2);
 });
 
-test('bracket guidance gives one truthful update date and preserves assignments through data-quality limits',()=>{
+test('bracket guidance preserves assignments through data-quality limits without inline provenance',()=>{
   const d=editorDeck();d.bracket=2;d.cards[1].card.name='Farewell';
   const w=workspace({savedDecks:JSON.stringify([d])});
   w.context.bracketReport=deck=>core.bracketReport(deck,core.COMMANDER_BRACKETS,Date.parse('2026-10-29'));
@@ -208,30 +208,53 @@ test('bracket guidance gives one truthful update date and preserves assignments 
   const panel=()=>vm.runInContext('bracketPanel(decks[0])',w.context);
   const html=panel();
   assert.match(html,/Player assigned:<\/strong> Bracket 2/);
-  assert.match(html,/Suggested discussion range · Brackets 3–5/);
+  assert.match(html,/Provisional Bracket 3/);
   assert.match(html,/2 Game Changers in deck/);
   assert.match(html,/Farewell · 2 copies · Main deck/);
-  assert.match(html,/Use this count-based suggestion to start a discussion with your group/);
-  assert.match(html,/Data reviewed <time datetime="2026-10-29">2026-10-29<\/time>/);
-  assert.match(html,/href="https:\/\/magic.wizards.com\/en\/formats\/commander"/);
+  assert.doesNotMatch(html,/Data reviewed|Official Commander guidance/);
   assert.doesNotMatch(html,/Sideboard and Maybeboard excluded|Developer-maintained|Card-legality refresh|app versions/);
   w.context.bracketReport=deck=>core.bracketReport(deck,core.COMMANDER_BRACKETS,Date.parse('2027-02-01'));
   assert.match(panel(),/Bracket data is outdated/);
   assert.match(panel(),/2 Game Changers in deck/);
-  assert.doesNotMatch(panel(),/Suggested discussion range/);
+  assert.doesNotMatch(panel(),/Suggested Bracket/);
   w.context.bracketReport=deck=>core.bracketReport(deck,null);
   assert.match(panel(),/Bracket data is unavailable/);assert.match(panel(),/count unavailable/);
-  assert.doesNotMatch(panel(),/Data reviewed|Suggested discussion range/);
+  assert.doesNotMatch(panel(),/Data reviewed|Suggested Bracket/);
   const reportWith=cards=>core.bracketReport({...d,cards},core.COMMANDER_BRACKETS,Date.parse('2026-10-29'));
   w.context.bracketReport=()=>reportWith([{...d.cards[1],qty:1},{card:{},qty:1,zone:'main'}]);
   assert.match(panel(),/stored card data is incomplete/);assert.match(panel(),/1 known Game Changer in deck/);
-  assert.doesNotMatch(panel(),/Suggested discussion range/);
+  assert.doesNotMatch(panel(),/Suggested Bracket/);
   w.context.bracketReport=()=>reportWith([d.cards[0],{...d.cards[1],zone:'sideboard'}]);
-  assert.match(panel(),/0 Game Changers in deck/);assert.match(panel(),/Zero matches can fit any bracket/);
+  assert.match(panel(),/0 Game Changers in deck/);assert.match(panel(),/Provisional Bracket 3/);
   assert.doesNotMatch(panel(),/Farewell/);
   w.context.bracketReport=()=>reportWith([]);
   assert.match(panel(),/Add playing cards to see bracket guidance/);
   assert.equal(vm.runInContext('JSON.stringify(decks)',w.context),before);assert.equal(w.writes.length,0);
+});
+
+test('combo checks ignore stale playing-deck results and keep assignments and storage untouched',async()=>{
+  const d=editorDeck();d.bracket=5;
+  d.cards[0].card.oracle_id='12345678-0000-0000-0000-00000000000a';
+  d.cards[1].card.oracle_id='12345678-0000-0000-0000-00000000000b';
+  d.cards.push({...d.cards[1],qty:14,zone:'sideboard'});
+  const w=workspace({savedDecks:JSON.stringify([d])});
+  const now=Date.parse('2026-11-29');
+  w.context.bracketReport=(deck,snapshot,time,combos)=>core.bracketReport(deck,snapshot,now,combos);
+  let send;
+  w.context.fetch=(url,options)=>{
+    assert.equal(url,'/api/commander-combos');
+    assert.deepEqual(JSON.parse(options.body),{cards:[[d.cards[0].card.oracle_id,1,1],[d.cards[1].card.oracle_id,2,0]]});
+    return new Promise(resolve=>{send=resolve;});
+  };
+  vm.runInContext("view='deck';deckTab='checks';render()",w.context);
+  const pending=w.timers.at(-1).fn();
+  assert.match(w.node('#app').innerHTML,/Checking for infinite combos/);
+  vm.runInContext("decks[0].cards[1].zone='maybeboard';render()",w.context);
+  send({ok:true,json:async()=>({timestamp:new Date(now).toISOString(),total:0,matches:[],early:false,uncertain:false})});
+  await pending;
+  assert.doesNotMatch(w.node('#app').innerHTML,/No infinite combos found|Suggested Bracket/);
+  assert.match(w.node('#app').innerHTML,/Bracket 5 · cEDH/);
+  assert.equal(w.writes.length,0);
 });
 
 test('Maybeboard-only decks do not request legality and Maybeboard failures cannot poison active-deck refresh', async () => {

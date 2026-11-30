@@ -347,8 +347,9 @@ test('Cards companion actions persist and Checks reports the selected companion'
   await page.screenshot({path:testInfo.outputPath('companion-checks.png'),fullPage:true});
 });
 
-test('Commander bracket notes show the count, source and stale-data status at narrow widths',async({page,isMobile},testInfo)=>{
+test('Commander bracket notes show automatic empty results and stale-data status at narrow widths',async({page,isMobile},testInfo)=>{
   if(isMobile)await page.setViewportSize({width:320,height:720});
+  await page.route('**/api/commander-combos',route=>route.fulfill({json:{timestamp:'2026-11-28T00:00:00Z',total:0,matches:[],early:false,uncertain:false}}));
   await page.evaluate(()=>{
     const key='arcana.workspace.v2',data=JSON.parse(localStorage.getItem(key));
     const deck=data.decks[0];
@@ -366,9 +367,12 @@ test('Commander bracket notes show the count, source and stale-data status at na
   await expect(panel).toContainText('Bracket 2 · Core');
   await expect(panel).toContainText('1 Game Changer in deck');
   await expect(panel.getByRole('listitem')).toHaveText('The One Ring · 1 copy · Command zone');
-  await expect(panel).toContainText('Suggested discussion range · Brackets 3–5');
-  await expect(panel.locator('time')).toHaveAttribute('datetime','2026-10-29');
-  await expect(panel.getByRole('link',{name:'Official Commander guidance'})).toHaveAttribute('href','https://magic.wizards.com/en/formats/commander');
+  await expect(panel).toContainText('Suggested Bracket 3');
+  const combos=panel.getByRole('region',{name:'Infinite combos in deck'});
+  await expect(combos).toContainText('No infinite combos found');
+  await expect(combos.getByRole('button')).toHaveCount(0);
+  await expect(panel.getByText('Data reviewed',{exact:false})).toHaveCount(0);
+  await expect(panel.getByRole('link',{name:'Official Commander guidance'})).toHaveCount(0);
   await fits(page);
   await panel.screenshot({path:testInfo.outputPath('bracket-guidance.png')});
 
@@ -376,9 +380,89 @@ test('Commander bracket notes show the count, source and stale-data status at na
   await page.getByRole('tab',{name:'Cards',exact:true}).click();
   await guidance.press('Enter');
   await expect(panel).toContainText('Bracket data is outdated');
-  await expect(panel).not.toContainText('Suggested discussion range');
+  await expect(panel).not.toContainText('Suggested Bracket');
   await expect(panel).toContainText('1 Game Changer in deck');
   await expect(panel).toContainText('Bracket 2 · Core');
   await fits(page);
   await panel.screenshot({path:testInfo.outputPath('bracket-guidance-stale.png')});
+});
+
+test('Commander combo check recovers from failure and exposes recipe conditions without moving neighboring controls',async({page,isMobile},testInfo)=>{
+  if(isMobile)await page.setViewportSize({width:320,height:720});
+  await page.clock.setFixedTime(new Date('2026-11-29T12:00:00Z'));
+  const timestamp='2026-11-29T00:00:00Z';
+  const commander='A Particularly Long Commander Name, Herald of the Endless Stairway';
+  const match={id:'1-2',cardCount:2,timing:'unknown',templates:[],cards:[
+    {name:commander,quantity:1,commander:true,zones:['B']},
+    {name:'A Very Long Artifact with a Reverse Face // The Other Side of the Workshop',quantity:1,zones:['H','G']},
+  ],manaNeeded:'{2}',notablePrerequisites:'An untapped token is required.',effects:['Infinite green mana']};
+  let calls=0, release;
+  await page.route('**/api/commander-combos',async route=>{
+    const payload=route.request().postDataJSON();
+    expect(payload.cards.every(row=>row.length===3)).toBe(true);
+    if(++calls===1){
+      await new Promise(resolve=>{release=resolve;});
+      return route.fulfill({status:503,json:{error:'Commander Spellbook data is unavailable. Try again in a minute.'}});
+    }
+    const early={...match,id:'4-5',cards:[{name:'Basalt Monolith',quantity:1,zones:['B']},{name:'Mesmeric Orb',quantity:1,zones:['B']}],notablePrerequisites:'',timing:'early'};
+    const piece={name:'Workshop Familiar',quantity:1,zones:['B']};
+    const three={...early,id:'4-5-6',cardCount:3,cards:[...early.cards,piece],timing:'unknown'};
+    const conditional={...early,id:'4-5--6',cardCount:3,templates:[{name:'A creature that untaps an artifact',quantity:1}],timing:'unknown'};
+    return route.fulfill({json:{timestamp,total:4,matches:[match,early,three,conditional],early:true,uncertain:true}});
+  });
+  await page.getByRole('button',{name:'Smoke Garden',exact:true}).click();
+  await page.getByRole('tab',{name:'Checks',exact:true}).click();
+  const region=page.getByRole('region',{name:'Infinite combos in deck'});
+  const activate=locator=>isMobile?locator.tap():locator.press('Enter');
+  await expect(region).toContainText('Checking for infinite combos');
+  await expect(page.getByText('Provisional Bracket 3',{exact:true})).toBeVisible();
+  await expect(region.getByRole('button')).toHaveCount(0);
+  await expect.poll(()=>Boolean(release)).toBe(true);
+  release();
+  const retry=region.getByRole('button',{name:'Retry combo check'});
+  await expect(region.getByText('Commander Spellbook data is unavailable.',{exact:false})).toBeVisible();
+  await expect(page.getByText('Provisional Bracket 3',{exact:true})).toBeVisible();
+  await activate(retry);
+  if(!isMobile)await expect(region.getByRole('heading',{name:'Infinite combos in deck'})).toBeFocused();
+  await expect(page.getByText('Suggested Bracket 4+',{exact:true})).toBeVisible();
+  await expect(region).toContainText('3 infinite combos found.');
+  await expect(region.locator('summary').filter({hasText:'Workshop Familiar'})).toContainText('3 cards');
+  await expect(region.getByRole('heading',{name:'Additional cards to verify'})).toBeVisible();
+  await expect(region.getByRole('button')).toHaveCount(0);
+  const first=region.locator('summary').first(), next=region.locator('summary').last();
+  await expect(first).toContainText(`${commander} (commander)`);
+  await expect(first).toContainText('2 cards · Timing unclear');
+  if(!isMobile){
+    const previous=await next.boundingBox();
+    await first.hover();
+    expect(await next.boundingBox()).toEqual(previous);
+  }
+  await activate(first);
+  await expect(region.getByText('An untapped token is required.')).toBeVisible();
+  await expect(region.getByRole('link',{name:'View combo steps'})).toHaveAttribute('href','https://commanderspellbook.com/combo/1-2/');
+  await fits(page);
+  if(!isMobile){
+    await page.evaluate(()=>document.documentElement.style.zoom=2);
+    await fits(page);
+  }
+  await region.screenshot({path:testInfo.outputPath('commander-combo-conditions.png')});
+  await expect(page.getByRole('combobox',{name:'Commander bracket',exact:true})).toHaveValue('');
+  expect((await stored(page)).decks[0].bracket).toBeUndefined();
+  expect(calls).toBe(2);
+});
+
+test('Commander combo check identifies an older server and keeps a provisional bracket',async({page})=>{
+  await page.clock.setFixedTime(new Date('2026-11-29T12:00:00Z'));
+  let calls=0;
+  await page.route('**/api/commander-combos',route=>{
+    calls++;
+    return route.fulfill({status:404,json:{error:'Endpoint not found.'}});
+  });
+  await page.getByRole('button',{name:'Smoke Garden',exact:true}).click();
+  await page.getByRole('tab',{name:'Checks',exact:true}).click();
+  const region=page.getByRole('region',{name:'Infinite combos in deck'});
+  await expect(region).toContainText('Restart the Arcana server and refresh to load combo data.');
+  await expect(region.getByRole('button')).toHaveCount(0);
+  await expect(page.getByText('Provisional Bracket 3',{exact:true})).toBeVisible();
+  expect(calls).toBe(1);
 });

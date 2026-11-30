@@ -8,6 +8,7 @@ import { isReservedFunctionGroup, renameFunctionGroup, deckExport, DECK_EXPORT_F
 import { addEntriesToCollection, selectionCollectionFinish } from './core.js';
 import { cheapestPrintings, refreshPriceQuotes, cheapestDeckPlan } from './deck-prices.js';
 import { TYPE_CATALOG, KEYWORD_CATALOG } from './filter-catalog.js';
+import { comboDeck, staleComboData } from './core.js';
 
 const $ = s => document.querySelector(s);
 const blankDeck = (name = 'Untitled deck', format = 'commander') => ({ id: crypto.randomUUID(), name, format, cards: [], updated: new Date().toISOString() });
@@ -85,6 +86,7 @@ const collapsedDeckSections = new WeakMap();
 let previewKey = '', previewDeck = '', cardActionTrigger = null, cardActionContext = null;
 let cardDrag = null, cardDragPress = null, suppressCardClick = false;
 const legalityStates = new Map();
+const comboChecks = new WeakMap();
 let legalityQueue = Promise.resolve();
 const costSorts = new WeakMap();
 const priceStates = new WeakMap();
@@ -168,11 +170,17 @@ function render() {
     else {const attribute=[...focused.attributes].find(a=>a.name.startsWith('data-'));if(attribute)focusSelector='['+attribute.name+'="'+CSS.escape(attribute.value)+'"]';}
   }
   const d = current();
+  const previousCombos = $('#combo-results');
+  const openCombos = d && previousCombos?.dataset.deck === d.id
+    ? [...previousCombos.querySelectorAll('details[open]')].map(details => details.id) : [];
   if (selectionDeck && (view !== 'deck' || deckTab !== 'cards' || selectionDeck !== d)) {
     selectionDeck = null;
     selectedDeckEntries.clear();
   }
-  if(view==='deck' && deckTab==='checks' && d)scheduleLegality(d);
+  if(view==='deck' && deckTab==='checks' && d){
+    scheduleLegality(d);
+    scheduleComboCheck(d);
+  }
   const statistics = view === 'deck' && d && deckTab === 'stats' ? stats(d, { detailed: true }) : null;
   const previousStatistics = statistics ? $('#deck-statistics') : null;
   $('#app').style.setProperty('--tracker-width', tracker.width+'px');
@@ -187,6 +195,10 @@ function render() {
   const batchActions = $('#batch-actions');
   if (batchActions) stickyObserver?.observe(batchActions);
   bind();
+  for (const id of openCombos) {
+    const details = $(`#${id}`);
+    if (details) details.open = true;
+  }
   if(view==='settings')bindSettings();
   if (statistics) bindStatistics($('#deck-statistics'), statistics,
     async (ids, isCurrent) => (await fetchCollection(ids, 'ids', isCurrent)).cards);
@@ -1156,27 +1168,91 @@ function bracketControl(d) {
 }
 function bracketPanel(d) {
   if(d.format!=='commander')return '';
-  const report=bracketReport(d),range=report.range;
-  let suggestion='Zero matches can fit any bracket.';
+  const input=comboDeck(d), saved=comboChecks.get(d);
+  const state=saved?.key===JSON.stringify(input)?saved:null, combos=state?.result;
+  const report=bracketReport(d,COMMANDER_BRACKETS,Date.now(),combos), proposed=report.suggestion;
+  let suggestion='Bracket suggestion is inconclusive.';
   if(!report.available)suggestion='Bracket data is unavailable.';
-  else if(report.stale)suggestion='Bracket data is outdated. Check the official source.';
+  else if(report.stale)suggestion='Bracket data is outdated.';
   else if(report.missing)suggestion='Some stored card data is incomplete.';
-  else if(!report.canSuggest)suggestion='Add playing cards to see bracket guidance.';
-  else if(range)suggestion=`Suggested discussion range · Brackets ${range[0]}–${range[1]}`;
+  else if(!report.hasPlayingCards)suggestion='Add playing cards to see bracket guidance.';
+  else if(proposed)suggestion=`<strong>Suggested Bracket ${proposed.bracket===4?'4+':'3'}</strong> · ${proposed.reason}`;
+  else if(report.provisional)suggestion=`<strong>Provisional Bracket 3</strong> · Based on Game Changers ${state?.loading?'while combo results load.':'only.'}`;
   const countLabel=report.available
     ? `${report.count}${report.missing?' known':''} Game Changer${report.count===1?'':'s'} in deck`
     : 'Game Changer count unavailable';
-  const reviewed=esc(COMMANDER_BRACKETS.verifiedAt);
   return `<section class="bracket-review" id="bracket-discussion" tabindex="-1" aria-label="Commander bracket discussion">
     <h3>Commander bracket discussion</h3>
     <p><strong>Player assigned:</strong> ${d.bracket?'Bracket '+d.bracket+' · '+BRACKETS[d.bracket]:'Not assigned'}.</p>
     <p class="check-info bracket-suggestion">${suggestion}</p>
     <p>${countLabel}</p>
     ${report.matches.length?`<ul>${report.matches.map(m=>`<li>${esc(m.name)} · ${m.qty} ${m.qty===1?'copy':'copies'} · ${m.zones.map(z=>ZONES[z]).join(', ')}</li>`).join('')}</ul>`:''}
-    ${range&&d.bracket&&d.bracket<range[0]?'<p class="bracket-conflict">Your assigned bracket is below this count-based range.</p>':''}
-    ${range?'<p class="hint">Use this count-based suggestion to start a discussion with your group.</p>':''}
-    <p class="hint">${report.available?`Data reviewed <time datetime="${reviewed}">${reviewed}</time> · `:''}<a href="${COMMANDER_BRACKETS.source}" target="_blank" rel="noreferrer">Official Commander guidance</a></p>
+    ${proposed&&d.bracket&&d.bracket<proposed.bracket?'<p class="bracket-conflict">Your assigned bracket is below this suggestion.</p>':''}
+    ${report.hasPlayingCards?comboPanel(d.id,input,state):''}
   </section>`;
+}
+function comboPanel(deckId, input, state) {
+  const result=state?.result, outdated=result && staleComboData(result.timestamp);
+  const matches=result?.matches.filter(combo=>!combo.templates.length) ?? [];
+  const conditional=result?.matches.filter(combo=>combo.templates.length) ?? [];
+  let status='Checking for infinite combos…';
+  if(state?.error)status=state.error;
+  else if(result) {
+    const count=matches.length;
+    status=count ? `${result.total>result.matches.length?'At least ':''}${count} infinite ${count===1?'combo found.':'combos found.'}`
+      : result.total>result.matches.length?'Review the additional card requirements below.':'No infinite combos found.';
+    if(input.missing && !count)status='No matches among cards with a known identity.';
+    if(outdated)status='Combo data is outdated. '+status;
+  }
+  if(input.missing)status=(input.cards.length?status+' ':'')+'Some playing cards lack a usable rules identity or quantity.';
+  if(input.cards.length>1000)status='Combo checks support up to 1,000 distinct playing cards.';
+  return `<section class="combo-review" aria-labelledby="combo-heading">
+    <h4 id="combo-heading" tabindex="-1">Infinite combos in deck</h4>
+    <p id="combo-status" role="status">${esc(status)}</p>
+    ${state?.canRetry?'<button class="secondary" data-action="retry-combos" aria-describedby="combo-status">Retry combo check</button>':''}
+    ${result?.matches.length?`<div id="combo-results" data-deck="${esc(deckId)}">
+      ${matches.length?`<ul>${matches.map(comboMatch).join('')}</ul>`:''}
+      ${conditional.length?`<h5>Additional cards to verify</h5><ul>${conditional.map(comboMatch).join('')}</ul>`:''}
+    </div>`:''}
+    ${result?.total>result?.matches.length?`<p class="hint">Showing ${result.matches.length} of ${result.total} recipes.</p>`:''}
+    ${result?`<p class="hint">Source <a href="https://commanderspellbook.com/" target="_blank" rel="noreferrer">Commander Spellbook</a> · <time datetime="${esc(result.timestamp)}">${esc(result.timestamp.slice(0,10))}</time></p>`:''}
+  </section>`;
+}
+function comboMatch(combo) {
+  const title=combo.cards.map(card=>`${card.name}${card.quantity>1?` ×${card.quantity}`:''}${card.commander?' (commander)':''}`).join(' + ');
+  const timing=combo.cardCount===2?` · ${combo.timing==='early'?'Early combo evidence':combo.timing==='late'?'Late-game combo evidence':'Timing unclear'}`:'';
+  const extra=combo.templates.map(template=>`${template.quantity} × ${template.name}`).join(', ');
+  const zones={B:'battlefield',H:'hand',G:'graveyard',E:'exile',L:'library',C:'command zone'};
+  const conditions=combo.cards.flatMap(card=>{
+    const places=card.zones.map(zone=>zones[zone]).filter(Boolean).join(' or ');
+    return [places?`${card.name} starts in ${places}.`:'',card.state];
+  });
+  return `<li><details class="combo-match" id="combo-details-${esc(combo.id)}"><summary id="combo-summary-${esc(combo.id)}">${esc(title)} · ${combo.cardCount} ${combo.cardCount===1?'card':'cards'}${timing}${extra?' · Additional requirement':''}</summary>
+    ${extra?`<p>Verify additional cards: ${esc(extra)}.</p>`:''}
+    <p>${esc(combo.effects.join(', '))}.</p>${combo.manaNeeded?`<p>Mana needed: ${esc(combo.manaNeeded)}</p>`:''}
+    ${[...conditions,combo.notablePrerequisites,combo.easyPrerequisites].filter(Boolean).map(text=>`<p>${esc(text)}</p>`).join('')}
+    <p><a id="combo-link-${esc(combo.id)}" href="https://commanderspellbook.com/combo/${esc(combo.id)}/" target="_blank" rel="noreferrer">View combo steps</a></p>
+  </details></li>`;
+}
+function scheduleComboCheck(d) {
+  if(d?.format!=='commander')return;
+  const input=comboDeck(d), key=JSON.stringify(input), previous=comboChecks.get(d);
+  if(!input.cards.length || input.cards.length>1000 || previous?.key===key)return;
+  const state={key,loading:true};
+  comboChecks.set(d,state);
+  setTimeout(async()=>{
+    if(comboChecks.get(d)!==state)return;
+    try {
+      const result=await api('/api/commander-combos',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cards:input.cards})});
+      state.result={...result,incomplete:input.missing};
+    } catch (error) {
+      state.canRetry=error.status!==404;
+      state.error=error.status===404?'Restart the Arcana server and refresh to load combo data.'
+        :error.status===503?error.message:'Combo data is temporarily unavailable.';
+    }
+    state.loading=false;
+    if(comboChecks.get(d)===state && view==='deck' && deckTab==='checks' && current()===d && d.format==='commander' && JSON.stringify(comboDeck(d))===key)render();
+  },0);
 }
 function checksPanel(d, report) {
   const section = (label, items, status, symbol) => items.length ? `<section class="check-section check-${status}"><h3>${icon(symbol,18)} ${label} · ${items.length}</h3><ul>${items.map(t=>`<li>${esc(t)}</li>`).join('')}</ul></section>` : '';
@@ -2617,6 +2693,11 @@ $('#app').addEventListener('click',async e=>{
   }
   const action=button.dataset.action;
   if(action==='bracket-guidance'){e.preventDefault();deckTab='checks';render();const section=$('#bracket-discussion');section?.scrollIntoView({block:'start'});section?.focus({preventScroll:true});return;}
+  if(action==='retry-combos'){
+    const d=current();
+    if(comboChecks.get(d)?.canRetry){comboChecks.delete(d);render();$('#combo-heading')?.focus({preventScroll:true});}
+    return;
+  }
   if(action==='clear-deck-filters'){editorOptions.search='';render();}
   if(action==='toggle-tracker'){tracker.visible=!tracker.visible;saveTracker();render();$('#toggle-tracker')?.focus();}
   if(action==='jump-deck'){$('.deck-panel')?.scrollIntoView({behavior:'auto'});$('#tracker-heading')?.focus();}
