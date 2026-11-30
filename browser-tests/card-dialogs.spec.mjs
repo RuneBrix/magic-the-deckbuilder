@@ -165,7 +165,7 @@ test('Related examples open their own printing and return to the same history, s
   await first.press('Enter');
   let details = page.getByRole('dialog', { name: 'First Face // Second Face — Card details' });
   await expect(details.locator('#detail-images img')).toHaveCount(2);
-  await expect(details.locator('#view-printing')).toHaveValue(double.id);
+  await expect(details.getByLabel('Language',{exact:true})).toHaveValue(double.id);
   await page.keyboard.press('Escape');
   await expect(related.locator('#browsed-function')).toHaveText('Removal');
   await expect(first).toBeFocused();
@@ -174,7 +174,7 @@ test('Related examples open their own printing and return to the same history, s
   const position = await related.evaluate(dialog => dialog.scrollTop);
   if (isMobile) await last.tap(); else await last.click();
   details = page.getByRole('dialog', { name: 'Example without artwork — Card details' });
-  await expect(details.locator('#view-printing')).toHaveValue(missing.id);
+  await expect(details.getByLabel('Language',{exact:true})).toHaveValue(missing.id);
   await expect(details.getByText('Artwork unavailable for this printing.')).toBeVisible();
   await details.getByRole('button', { name: 'Back to Related functions', exact: true }).click();
   await expect(last).toBeFocused();

@@ -293,15 +293,16 @@ export function selectionCollectionFinish(entry) {
   const finish = entry.finish ?? defaultDeckFinish(entry.card);
   return !entry.card.finishes?.length || deckFinishOptions(entry.card).includes(finish) ? finish : null;
 }
+const collectionPrintingKey = (card,finish) => JSON.stringify([card.id,finish]);
+
 export function addEntriesToCollection(collection, entries, now=new Date().toISOString()) {
   const next = [...collection];
-  const key = (card,finish) => JSON.stringify([card.id,finish]);
-  const positions = new Map(collection.flatMap((lot,index) => lot.condition ? [] : [[key(lot.card,lot.finish),index]]));
+  const positions = new Map(collection.flatMap((lot,index) => lot.condition ? [] : [[collectionPrintingKey(lot.card,lot.finish),index]]));
   for (const entry of entries) {
     const {card,qty} = entry;
     const finish = selectionCollectionFinish(entry);
     if (!finish) throw Error(`Choose a finish for ${card.name} in its card details before adding it to Collection.`);
-    const lotKey = key(card,finish), index = positions.get(lotKey);
+    const lotKey = collectionPrintingKey(card,finish), index = positions.get(lotKey);
     if (index !== undefined) {
       const lot = next[index];
       if (lot.qty+qty>9999) throw Error(`Collection can hold up to 9,999 copies of the same lot of ${card.name}.`);
@@ -313,6 +314,28 @@ export function addEntriesToCollection(collection, entries, now=new Date().toISO
     }
   }
   return next;
+}
+
+export function deckCollectionReview(deck, collection) {
+  const owned = new Map(), printings = new Map(), skipped = [];
+  for (const lot of collection) {
+    const id = collectionPrintingKey(lot.card,lot.finish);
+    owned.set(id,(owned.get(id) || 0)+lot.qty);
+  }
+  for (const entry of deck.cards) {
+    const {card,qty} = entry, finish = selectionCollectionFinish(entry);
+    const problem = !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(card.id) ? 'Exact printing unknown'
+      : !finish ? 'Choose a supported finish in card details' : '';
+    if (problem) {
+      skipped.push({card,qty,zone:zoneFor(entry),problem});
+      continue;
+    }
+    const id = collectionPrintingKey(card,finish);
+    const row = printings.get(id) || {card,finish,qty:0,owned:owned.get(id) || 0};
+    row.qty += qty;
+    printings.set(id,row);
+  }
+  return {printings:[...printings.values()],skipped};
 }
 export const deckCurrency = deck => deck?.currency ?? 'EUR';
 export const isBasicLand = card => /\bBasic\b/.test(deckTypeLine(card).split(' — ')[0]) && isLand(card);

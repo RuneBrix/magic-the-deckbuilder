@@ -45,6 +45,8 @@ export async function prepareApp(page) {
       data = { timestamp: new Date().toISOString(), total: 0, matches: [], early: false, uncertain: false };
     } else if (url.pathname === '/api/printings') {
       data = { data: cards.filter(card => card.oracle_id === url.searchParams.get('oracle')), has_more: false };
+    } else if (url.pathname === '/api/collection-sets') {
+      data = [{code:'tst',name:'Smoke Test',icon_svg_uri:'https://svgs.scryfall.io/sets/tst.svg'}];
     } else if (url.pathname === '/api/search') {
       data = { data: cards.slice(0, 3), total_cards: 3, has_more: false };
     } else {

@@ -58,7 +58,7 @@ test('printing proxy fixes upstream identity/scope, supports pagination and shar
     const u=new URL(url);
     if(u.origin!=='https://api.scryfall.com'||u.pathname!=='/cards/search'||u.searchParams.get('q')!=='oracleid:${oracle} game:paper'||u.searchParams.get('unique')!=='prints'||u.searchParams.get('order')!=='released'||u.searchParams.get('dir')!=='desc')throw Error('Unexpected upstream request');
     if(!options.headers['User-Agent']||options.method!=='GET')throw Error('Missing request policy');
-    calls++;return {ok:true,json:async()=>({data:[{id:'printing-'+u.searchParams.get('page')}],has_more:u.searchParams.get('page')==='1',calls})};
+    calls++;return {ok:true,json:async()=>({data:[{id:'printing-'+u.searchParams.get('page')}],has_more:u.searchParams.get('page')==='1',multilingual:u.searchParams.get('include_multilingual'),calls})};
   };await import('./server.mjs');`;
   const child=spawn(process.execPath,['--input-type=module','--eval',stub],{cwd:new URL('../',import.meta.url),env:{...process.env,PORT:'0'},stdio:['ignore','pipe','pipe']});
   try {
@@ -68,6 +68,7 @@ test('printing proxy fixes upstream identity/scope, supports pagination and shar
     const first=await response.json();assert.equal(first.data[0].id,'printing-1');assert.equal(first.has_more,true);assert.equal(first.calls,1);
     const cached=await (await fetch(base+'/api/printings?oracle='+oracle)).json();assert.equal(cached.calls,1);
     const second=await (await fetch(base+'/api/printings?oracle='+oracle+'&page=2')).json();assert.equal(second.data[0].id,'printing-2');assert.equal(second.calls,2);
+    const translated=await (await fetch(base+'/api/printings?oracle='+oracle+'&page=2&multilingual=1')).json();assert.equal(translated.multilingual,'true');assert.equal(translated.calls,3);
   }finally{child.kill();}
 });
 
@@ -88,10 +89,10 @@ test('collection proxy forwards bounded exact printing ids without name substitu
   }finally{child.kill();}
 });
 
-test('collection set catalog returns names and codes through the fixed upstream route', async () => {
+test('collection set catalog returns names, codes and available symbols through the fixed upstream route', async () => {
   const stub = `globalThis.fetch=async(url,options)=>{
     if(url!=='https://api.scryfall.com/sets'||options.method!=='GET')throw Error('Unexpected upstream request');
-    return {ok:true,json:async()=>({data:[{code:'fdn',name:'Foundations',icon_svg_uri:'unused'}]})};
+    return {ok:true,json:async()=>({data:[{code:'fdn',name:'Foundations',icon_svg_uri:'https://svgs.scryfall.io/sets/fdn.svg'},{code:'none',name:'No symbol'}]})};
   };await import('./server.mjs');`;
   const child=spawn(process.execPath,['--input-type=module','--eval',stub],{cwd:new URL('../',import.meta.url),env:{...process.env,PORT:'0'},stdio:['ignore','pipe','pipe']});
   try {
@@ -99,6 +100,6 @@ test('collection set catalog returns names and codes through the fixed upstream 
     const port=output.toString().match(/localhost:(\d+)/)[1];
     const response=await fetch('http://127.0.0.1:'+port+'/api/collection-sets');
     assert.equal(response.status,200);
-    assert.deepEqual(await response.json(),[{code:'fdn',name:'Foundations'}]);
+    assert.deepEqual(await response.json(),[{code:'fdn',name:'Foundations',icon_svg_uri:'https://svgs.scryfall.io/sets/fdn.svg'},{code:'none',name:'No symbol'}]);
   } finally { child.kill(); }
 });

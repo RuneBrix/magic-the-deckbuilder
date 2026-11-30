@@ -1181,7 +1181,7 @@ test('search, printing dialog, keyboard dismissal and reload retain deck data', 
   await page.getByRole('button', { name: `Inspect ${cards[0].name}`, exact: true }).click();
   await dialogFits(page);
   await expect(page.locator('#printing-status')).toContainText('1 printing loaded');
-  await expect(page.locator('#view-printing option')).toHaveCount(1);
+  await expect(page.locator('#printing-language option')).toHaveCount(1);
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).not.toBeVisible();
   await page.reload();
@@ -1195,8 +1195,14 @@ test('card details, additive Add and the entry editor preserve distinct printing
   await page.reload();
   const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('arcana.workspace.v2')));
   const printCard = cards[1];
-  const alternate = { ...printCard, id: 'second-printing', set_name: 'Second Release', prices: { usd:'2.50', usd_foil:'6.00' } };
-  await page.route('**/api/printings?**', route=>route.fulfill({ json:{data:[printCard,alternate],has_more:false} }));
+  const alternate = { ...printCard, id: 'second-printing', set:'second', set_name: 'Second Release', collector_number:'2a', prices: { usd:'2.50', usd_foil:'6.00' } };
+  const japanese = { ...printCard, id:'japanese-printing', lang:'ja', image_uris:{normal:'https://cards.scryfall.io/japanese.jpg'} };
+  await page.route('**/api/printings?**', route=>{
+    const query=new URL(route.request().url()).searchParams;
+    // The Collection lot editor has its own printing lookup.
+    const first=query.get('page')==='1' && query.has('multilingual');
+    return route.fulfill({json:first?{data:[printCard,alternate],has_more:true}:{data:[japanese],has_more:false}});
+  });
   await page.getByRole('button',{name:'Smoke Garden',exact:true}).click();
   await page.locator('#editor-layout').selectOption('text-vertical');
   const inspect=page.locator(`[data-inspect="${printCard.id}"]`);
@@ -1204,13 +1210,39 @@ test('card details, additive Add and the entry editor preserve distinct printing
   const dialog=page.getByRole('dialog');
   await dialogFits(page);
   await expect(dialog).toContainText('3 copies owned of this printing.');
+  await expect(dialog.locator('#printing-selection img')).toHaveJSProperty('complete',true);
+  await dialog.getByRole('button',{name:'Load more printings',exact:true}).click();
+  const language=dialog.getByLabel('Language',{exact:true});
+  await language.selectOption(japanese.id);
+  await expect(dialog.locator('#detail-images img')).toHaveAttribute('src',printCard.image_uris.normal);
+  await expect(dialog.locator('#printing-selection')).not.toContainText('Owned');
+  await language.selectOption(printCard.id);
+  await expect(dialog.locator('#printing-selection')).toContainText('Owned');
+  const printing=dialog.locator('#printing-selection');
+  if(isMobile)await printing.tap();else await printing.press('Enter');
+  const second=dialog.getByRole('button',{name:'Second Release · #2a',exact:true});
+  await expect(second).toBeVisible();
+  await expect(second.locator('img')).toHaveCount(0);
+  if(!isMobile){
+    const first=dialog.getByRole('button',{name:'Smoke Test · #2 Owned',exact:true});
+    const rowPosition=()=>second.evaluate(row=>row.offsetTop);
+    const before=await rowPosition();
+    await first.hover();
+    expect(await rowPosition()).toBe(before);
+  }
   await page.screenshot({path:testInfo.outputPath('card-details.png')});
-  await page.locator('#view-printing').selectOption(alternate.id);
+  if(isMobile)await second.tap();else{
+    await printing.press('Tab');
+    await page.keyboard.press('ArrowDown');
+    await expect(second).toBeFocused();
+    await page.keyboard.press('Enter');
+  }
+  await expect(printing).toBeFocused();
   await expect(dialog).toContainText('No copies owned of this printing.');
   await dialog.getByRole('button',{name:'Add this card to collection',exact:true}).click();
   const back=dialog.getByRole('button',{name:'Back to card details',exact:true});
   await back.click();
-  await expect(dialog.locator('#view-printing')).toHaveValue(alternate.id);
+  await expect(language).toHaveValue(alternate.id);
   await expect(dialog.locator('#detail-add-owned')).toBeFocused();
   await dialog.getByRole('button',{name:'Add card to deck',exact:true}).click();
   await dialogFits(page);
@@ -1224,7 +1256,7 @@ test('card details, additive Add and the entry editor preserve distinct printing
   await dialog.getByLabel('Primary function').fill('Removal');
   expect((await stored()).decks[0].cards).toHaveLength(40);
   await dialog.getByRole('button',{name:'Add card(s) to deck',exact:true}).click();
-  await expect(dialog.locator('#view-printing')).toHaveValue(alternate.id);
+  await expect(language).toHaveValue(alternate.id);
   await page.keyboard.press('Escape');
   await expect(inspect).toBeFocused();
 
@@ -1232,6 +1264,7 @@ test('card details, additive Add and the entry editor preserve distinct printing
   if(isMobile)await menu.tap();else await menu.press('Enter');
   await page.getByRole('menuitem',{name:'Change in-deck card details',exact:true}).click();
   await dialogFits(page);
+  await dialog.getByRole('button',{name:'Load more printings',exact:true}).click();
   await dialog.getByLabel('Finish',{exact:true}).selectOption('foil');
   await expect(dialog.locator('#deck-card-price')).toContainText('Price unavailable');
   await expect(dialog.locator('#load-printings')).toBeHidden();
@@ -1240,6 +1273,8 @@ test('card details, additive Add and the entry editor preserve distinct printing
   expect((await stored()).decks[0].cards[1].finish).toBeUndefined();
   if(isMobile)await menu.tap();else await menu.press('Enter');
   await page.getByRole('menuitem',{name:'Change in-deck card details',exact:true}).click();
+  await dialog.getByRole('button',{name:'Load more printings',exact:true}).click();
+  await language.selectOption(japanese.id);
   await dialog.getByLabel('Finish',{exact:true}).selectOption('foil');
   await dialog.getByRole('button',{name:'Save printing and finish',exact:true}).click();
   await expect(dialog).toBeHidden();
@@ -1247,10 +1282,76 @@ test('card details, additive Add and the entry editor preserve distinct printing
   const result=await stored();
   expect(result.decks[0].cards.filter(entry=>entry.card.oracle_id===printCard.oracle_id)
     .map(entry=>[entry.card.id,entry.qty,entry.finish,entry.tags])).toEqual([
-    [printCard.id,2,'foil',['Draw']],
+    [japanese.id,2,'foil',['Draw']],
     [alternate.id,2,'foil',['Removal']],
   ]);
   expect(result.collection[0].qty).toBe(3);
+});
+
+test('entire deck collection review preserves exact variants, existing lots and deck data', async ({page,isMobile},testInfo) => {
+  const stored=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('arcana.workspace.v2')));
+  await page.evaluate(()=>{
+    const data=JSON.parse(localStorage.getItem('arcana.workspace.v2')), entry=data.decks[0].cards[1];
+    entry.card.set_name='An unusually long set name for a collector-number suffix';
+    entry.card.collector_number='22a';
+    entry.card.finishes=['nonfoil','foil'];
+    const japanese={...entry.card,id:'00000000-0000-4000-8000-000000000230',lang:'ja'};
+    data.decks[0].cards=[entry,{...entry,qty:500,zone:'sideboard'},{...entry,qty:1,finish:'foil'},
+      {...entry,card:japanese,qty:1,zone:'maybeboard'},{...entry,card:{...entry.card,id:'legacy-placeholder',oracle_id:'legacy-placeholder'},qty:1}];
+    data.collection=[{...data.collection[0],card:entry.card,condition:'near_mint'}];
+    localStorage.setItem('arcana.workspace.v2',JSON.stringify(data));
+  });
+  await page.reload();
+  const before=await stored();
+  const action=page.getByRole('button',{name:'Add entire deck to Collection…',exact:true});
+  const menu=page.getByLabel('Deck actions for Smoke Garden',{exact:true});
+  const dialog=page.getByRole('dialog',{name:'Add entire deck to Collection',exact:true});
+  const open=async()=>{if(isMobile)await menu.tap();else await menu.press('Enter');await action.click();};
+  await open();
+  await expect(dialog).toContainText('Sideboard · 500 copies');
+  await expect(dialog).toContainText('502 × Smoke Card 2');
+  await expect(dialog).toContainText('#22a · EN · Nonfoil · 3 copies owned');
+  await expect(dialog).toContainText('Exact printing unknown');
+  await expect(dialog.getByRole('radio',{name:/Keep amount/})).toBeChecked();
+  await dialogFits(page);
+  await page.screenshot({path:testInfo.outputPath('deck-collection-review.png')});
+  await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
+  await dialogFits(page);
+  expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeFocused();
+  expect((await stored()).collection).toEqual(before.collection);
+  await open();
+  const apply=dialog.getByRole('button',{name:'Add copies',exact:true});
+  await page.evaluate(()=>{
+    const write=Storage.prototype.setItem;
+    Storage.prototype.setItem=function(key,value){
+      if(key==='arcana.workspace.v2')throw new Error('test storage failure');
+      return write.call(this,key,value);
+    };
+    window.restoreCollectionWrite=()=>{Storage.prototype.setItem=write;};
+  });
+  await apply.click();
+  await expect(dialog.getByRole('alert')).toContainText('Could not save Collection');
+  expect((await stored()).collection).toEqual(before.collection);
+  await page.evaluate(()=>window.restoreCollectionWrite());
+  await apply.click();
+  await expect(dialog).toBeHidden();
+  await expect(menu).toBeFocused();
+  const kept=(await stored()).collection;
+  expect(kept.map(lot=>[lot.card.lang,lot.finish,lot.condition,lot.qty])).toEqual([
+    ['en','regular','near_mint',3],['en','foil',undefined,1],['ja','regular',undefined,1],
+  ]);
+  await open();
+  await dialog.getByRole('radio',{name:/Add additional copies/}).check();
+  await apply.click();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  const after=await stored();
+  expect(after.collection.map(lot=>[lot.card.lang,lot.finish,lot.condition,lot.qty])).toEqual([
+    ['en','regular','near_mint',3],['en','foil',undefined,2],['ja','regular',undefined,2],['en','regular',undefined,502],
+  ]);
+  expect(after.decks).toEqual(before.decks);
 });
 
 test('collection table and staged editor cancel preserve quantities', async ({ page }) => {

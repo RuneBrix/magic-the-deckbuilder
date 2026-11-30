@@ -5,7 +5,7 @@ import { bindStatistics, statPanel } from './statistics-view.js';
 import { budgetPanel } from './budget-view.js';
 import { deckPrintingPrice, deckCurrency, isBasicLand, parseEuroQuote, COST_SYMBOLS, MAX_COST_AMOUNT, functionMemberships, suggestedFunctions, unassignedFunctionSuggestions, ownedPrintingPlan } from './core.js';
 import { isReservedFunctionGroup, renameFunctionGroup, deckExport, DECK_EXPORT_FIELDS, EXPORT_SECTIONS } from './core.js';
-import { addEntriesToCollection, selectionCollectionFinish } from './core.js';
+import { addEntriesToCollection, deckCollectionReview, selectionCollectionFinish } from './core.js';
 import { cheapestPrintings, refreshPriceQuotes, cheapestDeckPlan } from './deck-prices.js';
 import { TYPE_CATALOG, KEYWORD_CATALOG } from './filter-catalog.js';
 import { comboDeck, staleComboData } from './core.js';
@@ -147,6 +147,13 @@ function commitNewDeck(d) {
   try{writeStoredWorkspace(JSON.stringify(workspaceFile([...decks,d],collection)));}
   catch{throw Error('Could not save the deck. Workspace unchanged. Save a workspace copy or free browser space, then retry.');}
   decks.push(d);storageError='';updateBackupStatus();
+}
+function commitCollection(next) {
+  try { writeStoredWorkspace(JSON.stringify(workspaceFile(decks,next))); }
+  catch { throw Error('Could not save Collection. Free browser space or save a workspace copy, then retry.'); }
+  collection = next;
+  storageError = '';
+  updateBackupStatus();
 }
 
 function updateStickyHeights() {
@@ -1524,13 +1531,7 @@ function batchActionDialog(deck, entries, action) {
       let affected = selected;
       if (action === 'collection') {
         if (collection !== chosenCollection) throw Error('Collection changed. Close this dialog and review the addition again.');
-        const next = addEntriesToCollection(collection,selected);
-        const json = JSON.stringify(workspaceFile(decks,next));
-        try { writeStoredWorkspace(json); }
-        catch { throw Error('Could not save Collection. Free browser space or save a workspace copy, then retry.'); }
-        collection = next;
-        storageError = '';
-        updateBackupStatus();
+        commitCollection(addEntriesToCollection(collection,selected));
       } else {
         const staged = structuredClone(deck);
         if (action === 'move') {
@@ -2147,7 +2148,54 @@ addEventListener('scroll',e=>{
 },true);
 const formatLabel = format => format.charAt(0).toUpperCase()+format.slice(1);
 function deckMenu(d) {
-  return `<details class="deck-menu" name="deck-actions"><summary aria-label="Deck actions for ${esc(d.name)}" title="Deck actions">${icon('more',20)}</summary><div class="deck-menu-actions">${[['rename','Rename / format'],['import','Import cards'],...(view==='deck'?[['suggest-functions','Assign missing functions…']]:[]),['export','Export deck'],['duplicate','Duplicate'],['delete','Delete deck…']].map(([action,label])=>`<button class="${action==='delete'?'danger':''}" data-manage="${action}" data-target="${esc(d.id)}">${label}</button>`).join('')}</div></details>`;
+  return `<details class="deck-menu" name="deck-actions"><summary data-deck-options="${esc(d.id)}" aria-label="Deck actions for ${esc(d.name)}" title="Deck actions">${icon('more',20)}</summary><div class="deck-menu-actions">${[['rename','Rename / format'],['import','Import cards'],...(view==='deck'?[['suggest-functions','Assign missing functions…']]:[]),['export','Export deck'],['add-to-collection','Add entire deck to Collection…'],['duplicate','Duplicate'],['delete','Delete deck…']].map(([action,label])=>`<button class="${action==='delete'?'danger':''}" data-manage="${action}" data-target="${esc(d.id)}">${label}</button>`).join('')}</div></details>`;
+}
+function deckCollectionDialog(deck) {
+  const {printings,skipped} = deckCollectionReview(deck,collection);
+  const deckSnapshot = JSON.stringify(deck.cards), inventorySnapshot = JSON.stringify(collection);
+  const duplicates = printings.filter(row=>row.owned);
+  const qty = rows => rows.reduce((total,row)=>total+row.qty,0);
+  const zones = Object.entries(ZONES).flatMap(([zone,label])=>{
+    const copies = qty(deck.cards.filter(entry=>zoneFor(entry)===zone));
+    return copies ? [`${label} · ${copyCount(copies)}`] : [];
+  });
+  const preview = (rows, label) => `<ul class="batch-review">${rows.map(row=>`<li>${row.qty} × ${esc(row.card.name)}<small>${esc(row.card.set_name || row.card.set || 'Unknown set')} · #${esc(row.card.collector_number || '?')} · ${esc(printingLanguage(row.card).toUpperCase() || 'Language unknown')} · ${label(row)}</small></li>`).join('')}</ul>`;
+  const variant = row => ({regular:'Nonfoil',foil:'Foil',etched:'Etched'})[row.finish];
+  const additions = printings.filter(row=>!row.owned);
+  const countText = rows => copyCount(qty(rows));
+  showDialog(`<h2>Add entire deck to Collection</h2><p class="batch-scope"><strong>${esc(deck.name)}</strong> · ${copyCount(qty(deck.cards))}</p>
+    <p>${zones.length?zones.join(' / '):'This deck is empty.'}</p>
+    ${printings.length?`<p>New copies are recorded with condition unrecorded.</p>`:''}
+    ${duplicates.length?`<h3>Already in Collection</h3>${preview(duplicates,row=>`${variant(row)} · ${copyCount(row.owned)} owned`)}
+      <fieldset class="deck-collection-choice"><legend>Already owned printings</legend>
+        <label><input type="radio" name="deck-collection-duplicates" value="keep" checked> <span>Keep amount <small>Add ${countText(additions)}.</small></span></label>
+        <label><input type="radio" id="deck-collection-add-all" name="deck-collection-duplicates" value="add"> <span>Add additional copies <small>Add ${countText(printings)}.</small></span></label>
+      </fieldset>`:''}
+    ${additions.length?`<details class="planning-help"${duplicates.length?'':' open'}><summary>New variants · ${countText(additions)}</summary>${preview(additions,variant)}</details>`:''}
+    ${skipped.length?`<details class="planning-help" open><summary>Skipped · ${countText(skipped)}</summary>${preview(skipped,row=>`${ZONES[row.zone]} · ${row.problem}`)}</details>`:''}
+    <p class="query-error" id="deck-collection-error" role="alert" hidden></p>
+    <div class="settings-actions"><button class="secondary" id="deck-collection-cancel" autofocus>Cancel</button>${printings.length?'<button class="primary" id="deck-collection-apply">Add copies</button>':''}</div>`);
+  $('#deck-collection-cancel').onclick = closeDialog;
+  if (!printings.length) return;
+  const apply = $('#deck-collection-apply'), error = $('#deck-collection-error'), addAll = $('#deck-collection-add-all');
+  let applied = false;
+  apply.onclick = () => {
+    if (applied || $('#dialog').open===false) return;
+    try {
+      if (!decks.includes(deck) || JSON.stringify(deck.cards)!==deckSnapshot || JSON.stringify(collection)!==inventorySnapshot) {
+        throw Error('The deck or Collection changed. Close this review and open it again.');
+      }
+      const entries = addAll?.checked ? printings : additions;
+      if (entries.length) commitCollection(addEntriesToCollection(collection,entries));
+      applied = true;
+      closeDialog();
+      if (entries.length) {
+        render();
+        if (typeof CSS!=='undefined') $(`[data-deck-options="${CSS.escape(deck.id)}"]`)?.focus();
+      }
+      toast(entries.length?`${countText(entries)} added to Collection.`:'Kept the current Collection quantities.');
+    } catch (failure) { error.hidden = false; error.textContent = failure.message; }
+  };
 }
 function assignMissingFunctionsDialog(d) {
   const review=unassignedFunctionSuggestions(d),copies=review.reduce((sum,row)=>sum+row.qty,0);
@@ -2662,7 +2710,7 @@ $('#app').addEventListener('click',async e=>{
   if(button.dataset.removeOwned!==undefined){removeCollectionLot(Number(button.dataset.removeOwned));return;}
   if(button.dataset.cardMenu){openCardActions(button.dataset.cardMenu,button);return;}
   if(button.dataset.deck){openDeck(button.dataset.deck);return;}
-  if(button.dataset.manage){const menu=button.closest?.('.deck-menu');if(menu){menu.open=false;menu.querySelector('summary').focus();}const d=decks.find(d=>d.id===button.dataset.target);if(!d)return;const action=button.dataset.manage;if(action==='rename')deckForm(d);if(action==='duplicate')duplicateDeck(d);if(action==='delete')deleteDeck(d);if(action==='import')importDialog(d);if(action==='suggest-functions')assignMissingFunctionsDialog(d);if(action==='export')exportDialog(d);return;}
+  if(button.dataset.manage){const menu=button.closest?.('.deck-menu');if(menu){menu.open=false;menu.querySelector('summary').focus();}const d=decks.find(d=>d.id===button.dataset.target);if(!d)return;const action=button.dataset.manage;if(action==='rename')deckForm(d);if(action==='duplicate')duplicateDeck(d);if(action==='delete')deleteDeck(d);if(action==='import')importDialog(d);if(action==='suggest-functions')assignMissingFunctionsDialog(d);if(action==='export')exportDialog(d);if(action==='add-to-collection')deckCollectionDialog(d);return;}
   if(button.dataset.tab){deckTab=button.dataset.tab;render();return;}
   if(button.dataset.relax){await broaden(button.dataset.relax);return;}
   if(button.dataset.browseTag){browseFunctions(button.dataset.browseTag);return;}
@@ -2926,34 +2974,109 @@ function bindSettings() {
   $('#settings-backup').onclick=()=>saveWorkspaceCopy();
   $('#settings-restore').onclick=restore;
 }
-const printingControls=`<label for="view-printing">Set / printing</label><select id="view-printing"></select>
+const printingControls=`<div class="printing-fields"><div><span class="printing-field-label" id="printing-label">Set / printing</span>
+  <details id="view-printing" class="printing-picker"><summary id="printing-selection" aria-labelledby="printing-label printing-selection"></summary>
+  <div id="printing-choices" role="group" aria-label="Available printings"></div></details></div>
+  <div><label for="printing-language">Language</label><select id="printing-language"></select></div></div>
   <p id="printing-status" role="status"></p><button type="button" class="secondary" id="load-printings" hidden>Load more printings</button>`;
 
+const printingSet = card => String(card.set || '').toLowerCase();
+const printingGroupKey = card => card.set && card.collector_number ? JSON.stringify([printingSet(card),String(card.collector_number)]) : card.id;
+function printingLanguage(card) { return typeof card.lang==='string' ? card.lang.trim().toLowerCase() : ''; }
+const languageNames = new Intl.DisplayNames('en',{type:'language',fallback:'none'});
+function printingLanguageName(code) {
+  if (!code) return 'Unknown';
+  const known = {zhs:'Chinese (Simplified)',zht:'Chinese (Traditional)',ph:'Phyrexian',qya:'Quenya'};
+  return known[code] || (/^[a-z]{2,3}$/.test(code) && languageNames.of(code)) || code.toUpperCase();
+}
+let printingSetIcons;
+function loadPrintingSetIcons() {
+  return printingSetIcons ??= api('/api/collection-sets').then(sets=>new Map(sets.flatMap(set=>{
+    const url = safeUrl(set.icon_svg_uri,true);
+    return url ? [[set.code,url]] : [];
+  }))).catch(()=>{printingSetIcons=undefined;return new Map();});
+}
+
 function mountPrintings(state, onSelect) {
-  const select=$('#view-printing'), status=$('#printing-status'), button=$('#load-printings');
-  const oracleId=state.source.oracle_id;
-  const live=()=>select.isConnected && $('#dialog').open!==false;
-  const loaded=()=>`${state.printings.length} ${state.printings.length===1?'printing':'printings'} loaded${state.more?' · more available':''}.`;
-  function renderOptions() {
-    select.innerHTML=state.printings.map(card=>`<option value="${esc(card.id)}" ${card.id===state.card.id?'selected':''}>${esc(printingLabel(card))}</option>`).join('');
+  const picker=$('#view-printing'), summary=$('#printing-selection'), choices=$('#printing-choices');
+  const language=$('#printing-language'), status=$('#printing-status'), button=$('#load-printings');
+  const oracleId=state.source.oracle_id, owned=new Set(collection.map(lot=>lot.card.id));
+  const live=()=>picker.isConnected && $('#dialog').open!==false;
+  let groups, selected, icons = new Map();
+  const loaded=()=>`${groups.length} ${groups.length===1?'printing':'printings'} loaded${state.more?' · more printings or languages available':''}.`;
+  function row(card,lang) {
+    const url = icons.get(printingSet(card));
+    return `<span class="set-symbol" aria-hidden="true">${url?`<img alt="" src="${esc(url)}" loading="lazy">`:''}</span><span class="printing-name">${esc(card.set_name || card.set || 'Unknown set')} · #${esc(card.collector_number || '?')}</span>${lang && owned.has(lang.id)?'<span class="printing-owned">Owned</span>':''}`;
   }
-  select.onchange=()=>{
-    state.card=state.printings.find(card=>card.id===select.value)||state.card;
+  function renderOptions() {
+    const focused = document.activeElement?.dataset?.printingChoice, scroll = choices.scrollTop;
+    const editions = new Map();
+    for (const card of state.printings) {
+      const key = printingGroupKey(card);
+      if (!editions.has(key)) editions.set(key,[]);
+      editions.get(key).push(card);
+    }
+    groups = [...editions.values()];
+    selected = groups.find(group=>group.some(card=>card.id===state.card.id));
+    const active = selected.find(card=>card.id===state.card.id);
+    const code = printingLanguage(active);
+    summary.innerHTML = row(active,active);
+    choices.innerHTML = groups.map((group,index)=>{
+      const exact = group===selected ? active : group.find(card=>printingLanguage(card)===code);
+      return `<button type="button" data-printing-choice="${index}"${group===selected?' aria-current="true"':''}>${row(group[0],exact)}</button>`;
+    }).join('');
+    const languages = new Map(selected.map(card=>[printingLanguage(card),card]));
+    languages.set(code,active);
+    language.innerHTML = [...languages].map(([value,card])=>`<option value="${esc(card.id)}">${esc(printingLanguageName(value))}</option>`).join('');
+    language.value = active.id;
+    if (focused!==undefined) choices.querySelector(`[data-printing-choice="${focused}"]`)?.focus({preventScroll:true});
+    choices.scrollTop = scroll;
+  }
+  function choose(card) {
+    if (state.card.id!==card.id) state.card=card;
+    renderOptions();
     onSelect();
+  }
+  choices.onclick=event=>{
+    const option=event.target.closest('[data-printing-choice]');
+    if (!option) return;
+    const group=groups[Number(option.dataset.printingChoice)];
+    const code=printingLanguage(selected.find(card=>card.id===state.card.id));
+    choose(group===selected ? state.card : group.find(card=>printingLanguage(card)===code) || group.find(card=>printingLanguage(card)==='en') || group[0]);
+    picker.open=false;
+    summary.focus();
   };
+  choices.onkeydown=event=>{
+    if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
+    const index=Number(event.target.dataset.printingChoice);
+    if (!Number.isInteger(index)) return;
+    event.preventDefault();
+    const next=event.key==='Home'?0:event.key==='End'?groups.length-1:Math.max(0,Math.min(groups.length-1,index+(event.key==='ArrowDown'?1:-1)));
+    choices.querySelector(`[data-printing-choice="${next}"]`)?.focus();
+  };
+  picker.onkeydown=event=>{
+    if (event.key!=='Escape' || !picker.open) return;
+    event.preventDefault();
+    event.stopPropagation();
+    picker.open=false;
+    summary.focus();
+  };
+  picker.addEventListener('error',event=>{if(event.target.tagName==='IMG') event.target.hidden=true;},true);
+  language.onchange=()=>choose(selected.find(card=>card.id===language.value)||state.card);
   button.onclick=async()=>{
     if(!oracleId || button.disabled || (state.page&&!state.more))return;
     button.disabled=true;status.textContent='Loading printings…';
     try{
-      const page=state.page+1,data=await api('/api/printings?'+new URLSearchParams({oracle:oracleId,page}));
+      const page=state.page+1,data=await api('/api/printings?'+new URLSearchParams({oracle:oracleId,page,multilingual:'1'}));
       if(!live())return;
       if(!Array.isArray(data.data)||!data.data.length)throw Error('No printings were returned.');
       const cards=data.data.map(card=>validatePrinting(state.source,card));
-      state.printings=[...new Map([...cards,...state.printings].map(card=>[card.id,card])).values()];
+      state.printings=[...new Map([...state.printings,...cards].map(card=>[card.id,card])).values()];
       state.page=page;state.more=Boolean(data.has_more);
       renderOptions();
+      onSelect();
       status.textContent=loaded();
-      if(!state.more && document.activeElement===button)select.focus();
+      if(!state.more && document.activeElement===button)summary.focus();
       button.hidden=!state.more;button.textContent='Load more printings';
     }catch(error){
       if(live()){status.textContent=error.message;button.hidden=false;button.textContent='Retry loading printings';}
@@ -2963,6 +3086,7 @@ function mountPrintings(state, onSelect) {
   button.hidden=!state.more;
   status.textContent=state.page?loaded():oracleId?'':'Other printings are unavailable for this stored card. Find it again in search.';
   if(!state.page && oracleId)button.onclick();
+  loadPrintingSetIcons().then(available=>{if(live()){icons=available;renderOptions();}});
 }
 
 function printingState(card) {return {source:card,card,printings:[card],page:0,more:false};}
@@ -3016,8 +3140,12 @@ function showCardDetails(state, focus) {
     </div></div>`);
   function renderCard() {
     const c=state.card;
-    const images=c.image_uris?[{name:c.name,image:c.image_uris.normal}]:c.card_faces?.map(f=>({name:f.name,image:f.image_uris?.normal}))||[];
-    $('#detail-images').innerHTML=images.some(f=>safeUrl(f.image,true))?images.filter(f=>safeUrl(f.image,true)).map(f=>`<img src="${esc(safeUrl(f.image,true))}" alt="${esc(f.name)}" width="488" height="680">`).join(''):'<p class="hint">Artwork unavailable for this printing.</p>';
+    const artwork=card=>(card.image_uris?[{name:card.name,image:card.image_uris.normal}]:card.card_faces?.map(f=>({name:f.name,image:f.image_uris?.normal}))||[]).filter(f=>safeUrl(f.image,true));
+    const selected=state.printings.find(card=>card.id===c.id)||c;
+    const english=state.printings.find(card=>printingLanguage(card)==='en' && printingGroupKey(card)===printingGroupKey(selected));
+    const original=artwork(c), englishArt=english?artwork(english):[];
+    const images=englishArt.length>=original.length?englishArt:original;
+    $('#detail-images').innerHTML=images.length?images.map(f=>`<img src="${esc(safeUrl(f.image,true))}" alt="${esc(f.name)}" width="488" height="680">`).join(''):'<p class="hint">Artwork unavailable for this printing.</p>';
     const date=typeof c.legalityUpdatedAt==='string' && Number.isFinite(Date.parse(c.legalityUpdatedAt))?c.legalityUpdatedAt.slice(0,10):null;
     $('#detail-facts').innerHTML=`<h2>${esc(c.name)}</h2><div class="detail-mana">${mana(c.mana_cost||c.card_faces?.map(f=>f.mana_cost||'').join(' // '))}</div>
       <p class="detail-type">${esc(c.type_line)}</p><p class="oracle-text">${esc(oracle(c))}</p>
@@ -3110,7 +3238,7 @@ function deckCardDialog(card, {deck,zone='main',source,edit,back,printings}={}) 
   $('#deck-card-cancel').onclick=back || closeDialog;
   finish.onchange=showPrice;
   showFinishes(edit?.entry.finish ?? source?.entry.finish);
-  mountPrintings(state,showFinishes);
+  mountPrintings(state,()=>showFinishes());
   $('#deck-card-form').onsubmit=e=>{
     e.preventDefault();
     try{

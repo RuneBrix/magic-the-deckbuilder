@@ -6,6 +6,7 @@ import { editorDeck, workspace } from '../test-support/workspace.mjs';
 
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 const finishCard = card=>({...card,finishes:['nonfoil','foil'],prices:{usd:'1.25',usd_foil:'5.00'}});
+const pickPrinting = (w,index) => w.node('#printing-choices').onclick({target:{closest:()=>({dataset:{printingChoice:String(index)}})}});
 
 test('text rows show stored edition metadata without requiring an explicit finish, including legacy and double-faced cards',()=>{
   const deck=editorDeck(),entry=deck.cards[1];
@@ -40,21 +41,29 @@ test('ordinary additions retain the resolved printing and default finish through
 
 test('details open the exact row printing, expose stored legality and owned copies, and browse without mutating decks',async()=>{
   const d=editorDeck(), base=d.cards[1];
-  base.card={...finishCard(base.card),set_name:'Stored release',lang:'ja',legalityUpdatedAt:'2026-11-10T08:00:00.000Z'};
-  const other={...base.card,id:'other-printing',set_name:'Second release',legalityUpdatedAt:undefined,scryfall_uri:'https://scryfall.com/card/other'};
+  base.card={...finishCard(base.card),set:'stored',set_name:'Stored release',collector_number:'12a',lang:'ja',image_uris:{normal:'https://cards.scryfall.io/jp.jpg'},legalityUpdatedAt:'2026-11-10T08:00:00.000Z'};
+  const english={...base.card,id:'english-printing',lang:'en',image_uris:{normal:'https://cards.scryfall.io/en.jpg'}};
+  const other={...base.card,id:'other-printing',collector_number:'12b',set_name:'Second release',legalityUpdatedAt:undefined,scryfall_uri:'https://scryfall.com/card/other'};
   const w=workspace({savedWorkspace:JSON.stringify(workspaceFile([d],[{card:base.card,finish:'regular',qty:3}]))});
   let calls=[];
-  w.context.fetch=async url=>{calls.push(url);return {ok:true,json:async()=>({data:[other],has_more:false})};};
+  w.context.fetch=async url=>{calls.push(url);return {ok:true,json:async()=>url==='/api/collection-sets'?[{code:'stored',icon_svg_uri:'https://svgs.scryfall.io/sets/stored.svg'}]:{data:[english,other],has_more:false}};};
   vm.runInContext("results=[{...decks[0].cards[1].card,set_name:'Search release'}];inspect('Ramp spell',entryKey(decks[0].cards[1]))",w.context);
   await tick();
-  assert.equal(calls.length,1);
-  assert.match(calls[0],/\/api\/printings\?.*page=1/);
+  assert.equal(calls.length,2);
+  assert.match(calls[0],/\/api\/printings\?.*page=1&multilingual=1/);
   assert.match(w.node('#detail-facts').innerHTML,/Stored release/);
   assert.match(w.node('#detail-facts').innerHTML,/2026-11-10/);
   assert.doesNotMatch(w.node('#detail-facts').innerHTML,/Mana value|Language| · JA/);
   assert.match(w.node('#detail-ownership').textContent,/3 copies owned/);
-  w.node('#view-printing').value=other.id;
-  w.node('#view-printing').onchange();
+  assert.match(w.node('#detail-images').innerHTML,/en\.jpg/);
+  assert.match(w.node('#printing-selection').innerHTML,/stored\.svg.*Stored release · #12a.*Owned/);
+  assert.doesNotMatch(w.node('#printing-choices').innerHTML,/Japanese|English|2026-/);
+  assert.match(w.node('#printing-language').innerHTML,/Japanese.*English/);
+  w.node('#printing-language').value=english.id;
+  w.node('#printing-language').onchange();
+  assert.doesNotMatch(w.node('#printing-selection').innerHTML,/Owned/);
+  assert.match(w.node('#detail-ownership').textContent,/No copies owned/);
+  pickPrinting(w,1);
   assert.match(w.node('#detail-facts').innerHTML,/Second release/);
   assert.doesNotMatch(w.node('#detail-facts').innerHTML,/Last updated/);
   assert.match(w.node('#detail-scryfall').innerHTML,/View this printing on Scryfall/);
@@ -64,7 +73,7 @@ test('details open the exact row printing, expose stored legality and owned copi
 
 test('automatic printing lookup supports retry and pagination; detached dialog ignores late results',async()=>{
   const d=editorDeck(),w=workspace({savedDecks:JSON.stringify([d])});
-  const other={...d.cards[1].card,id:'alternate'};
+  const other={...d.cards[1].card,id:'alternate',set_name:'Alternate set'};
   w.context.fetch=async()=>{throw Error('Temporarily unavailable');};
   vm.runInContext("inspect('Ramp spell')",w.context);
   await tick();
@@ -72,15 +81,15 @@ test('automatic printing lookup supports retry and pagination; detached dialog i
   assert.match(w.node('#printing-status').textContent,/Temporarily unavailable/);
   w.context.fetch=async url=>({ok:true,json:async()=>({data:[other],has_more:url.includes('page=1')})});
   await w.node('#load-printings').onclick();
-  assert.match(w.node('#view-printing').innerHTML,/alternate/);
+  assert.match(w.node('#printing-choices').innerHTML,/Alternate set/);
   assert.equal(w.node('#load-printings').hidden,false);
   let complete;
   w.context.fetch=()=>new Promise(resolve=>{complete=resolve;});
   const pending=w.node('#load-printings').onclick();
   w.node('#view-printing').isConnected=false;
-  complete({ok:true,json:async()=>({data:[{...other,id:'late'}],has_more:false})});
+  complete({ok:true,json:async()=>({data:[{...other,id:'late',set_name:'Late set'}],has_more:false})});
   await pending;
-  assert.doesNotMatch(w.node('#view-printing').innerHTML,/late/);
+  assert.doesNotMatch(w.node('#printing-choices').innerHTML,/Late set/);
   assert.equal(w.writes.length,0);
 });
 

@@ -46,7 +46,7 @@ export const server = createServer(async (req, res) => {
         data = await scryfall('/cards/search?' + params);
       } else if (url.pathname === '/api/collection-sets' && req.method === 'GET') {
         const sets = await scryfall('/sets');
-        data = sets.data.map(({code,name})=>({code,name}));
+        data = sets.data.map(({code,name,icon_svg_uri})=>({code,name,icon_svg_uri}));
       } else if (url.pathname === '/api/collection' && req.method === 'POST') {
         const payload=await readApiJson(req, 32_000, 'Import is too large.'), key=payload && Object.hasOwn(payload,'ids')?'ids':'names', values=payload?.[key];
         if ((payload?.names!==undefined && payload?.ids!==undefined) || !Array.isArray(values) || !values.length || values.length>75 || values.some(value=>typeof value!=='string' || (key==='ids'?!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value):!value.trim() || value.length>200))) throw Object.assign(new Error('Send 1–75 card names or printing UUIDs, using exactly one list.'), {status:400});
