@@ -1,4 +1,5 @@
-export const PRINTING_BATCH_SIZE = 25;
+// Keep both Scryfall query formats under 1,000 characters, including the price filters.
+export const PRINTING_BATCH_SIZE = 19;
 export const MAX_PRINTING_PAGES = 1000;
 export const ORACLE_ID = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 

@@ -25,7 +25,9 @@ test('a full-deck printing scan preserves minima and bounds upstream work', asyn
       now += 80;
       fetchTime += 80;
       const { searchParams } = new URL(url);
-      const ids = new Set([...searchParams.get('q').matchAll(/oracleid:([\da-f-]+)/g)].map(([, id]) => id));
+      const q = searchParams.get('q');
+      if (q.length > 1000) return { ok: false, status: 400, json: async () => ({ details: 'Your search contains unclosed parentheses.' }) };
+      const ids = new Set([...q.matchAll(/oracleid:([\da-f-]+)/g)].map(([, id]) => id));
       const matching = catalog.filter(card => ids.has(card.oracle_id));
       const start = (Number(searchParams.get('page')) - 1) * 175;
       return { ok: true, json: async () => ({ data: matching.slice(start, start + 175), has_more: start + 175 < matching.length }) };
@@ -34,8 +36,8 @@ test('a full-deck printing scan preserves minima and bounds upstream work', asyn
   const deck = [...cards, cards[0], cards[5]];
   const scan = async label => {
     const start = performance.now(), before = { now, requests, fetchTime };
-    const quotes = await cheapestPrintings(deck, (query, page) => {
-      const q = Array.isArray(query) ? query.map(id => `oracleid:${id}`).join(' OR ') : query;
+    const quotes = await cheapestPrintings(deck, (ids, page) => {
+      const q = `game:paper (${ids.map(id => `oracleid:${id}`).join(' OR ')}) lang:en is:nonfoil`;
       return scryfall('/cards/search?' + new URLSearchParams({ q, page }));
     });
     t.diagnostic(`${label}: ${requests - before.requests} upstream requests, ${now - before.now} ms modeled upstream time (${fetchTime - before.fetchTime} ms fetch + pacing), ${(performance.now() - start).toFixed(1)} ms local execution`);
