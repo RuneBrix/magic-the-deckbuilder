@@ -7,7 +7,7 @@ import { deckPrintingPrice, deckCurrency, isBasicLand, parseEuroQuote, COST_SYMB
 import { isReservedFunctionGroup, renameFunctionGroup, deckExport, DECK_EXPORT_FIELDS, EXPORT_SECTIONS } from './core.js';
 import { addEntriesToCollection, deckCollectionReview, selectionCollectionFinish } from './core.js';
 import { cheapestPrintings, refreshPriceQuotes, cheapestDeckPlan, priceIdentity } from './deck-prices.js';
-import { boosterDeck, buyingPanel, rankBoosterSets } from './booster-overlap.js';
+import { boosterDeck, buyingCards, buyingPanel, rankBoosterSets } from './booster-overlap.js';
 import { TYPE_CATALOG, KEYWORD_CATALOG } from './filter-catalog.js';
 import { comboDeck, staleComboData } from './core.js';
 
@@ -2759,6 +2759,7 @@ $('#app').addEventListener('click',async e=>{
   if(button.dataset.deck){openDeck(button.dataset.deck);return;}
   if(button.dataset.manage){const menu=button.closest?.('.deck-menu');if(menu){menu.open=false;menu.querySelector('summary').focus();}const d=decks.find(d=>d.id===button.dataset.target);if(!d)return;const action=button.dataset.manage;if(action==='rename')deckForm(d);if(action==='duplicate')duplicateDeck(d);if(action==='delete')deleteDeck(d);if(action==='import')importDialog(d);if(action==='suggest-functions')assignMissingFunctionsDialog(d);if(action==='export')exportDialog(d);if(action==='add-to-collection')deckCollectionDialog(d);return;}
   if(button.dataset.tab){deckTab=button.dataset.tab;render();return;}
+  if(button.dataset.buyingSet){selectBoosterSet(button.dataset.buyingSet);return;}
   if(button.dataset.relax){await broaden(button.dataset.relax);return;}
   if(button.dataset.browseTag){browseFunctions(button.dataset.browseTag);return;}
   if(button.dataset.tag){
@@ -3364,6 +3365,18 @@ function fetchPrintingPage(scope, signal) {
   return (ids, page) => api('/api/printing-scan?' + new URLSearchParams({scope, oracles:ids.join(','), page}), {signal});
 }
 
+function selectBoosterSet(code) {
+  const deck = current(), state = boosterStates.get(deck), list = $('#buying-card-list');
+  const set = state?.rows?.find(row => row.code === code);
+  if (!set || !list) return;
+  state.selected = code;
+  for (const button of document.querySelectorAll('[data-buying-set]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.buyingSet === code));
+  }
+  $('#buying-set-name').textContent = set.name;
+  list.innerHTML = buyingCards(set, boosterDeck(deck).names);
+}
+
 async function checkBoosterSets() {
   const deck = current();
   if (!deck || deckTab !== 'buying') return;
@@ -3376,8 +3389,9 @@ async function checkBoosterSets() {
   }
   const { ids, key } = boosterDeck(deck);
   if (!ids.length) return;
+  const previous = boosterStates.get(deck);
   const controller = new AbortController();
-  const state = { deck, key, controller, status:'loading', completed:0 };
+  const state = { deck, key, controller, status:'loading', completed:0, selected:previous?.key === key ? previous.selected : undefined };
   runningBooster = state;
   boosterStates.set(deck, state);
   render();

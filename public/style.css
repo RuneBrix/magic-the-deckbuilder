@@ -1287,10 +1287,26 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 .collection-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.5fr) auto auto;gap:18px;align-items:center;padding:14px 16px;border:1px solid var(--line);background:var(--surface)}
 .collection-row>div:first-child{display:grid;gap:3px;min-width:0}.collection-row span{color:var(--muted);font-size:12px;overflow-wrap:anywhere}.collection-row .row-actions{display:flex;gap:6px}
 .planning{width:100%;min-width:0}.planning-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px 20px;margin-bottom:14px}
-.buying{max-width:48rem}
-.buying table{width:100%;margin-top:16px}
-.buying th:last-child{text-align:right;padding-right:0}
-.buying th{overflow-wrap:anywhere}
+.buying-results{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:clamp(20px,4vw,48px);align-items:start;margin-top:20px}
+.buying-sets{max-height:min(65dvh,42rem);overflow:auto}
+.buying-sets table{table-layout:fixed}
+.buying-sets :is(th,td){overflow-wrap:anywhere}
+.buying-sets thead th:first-child{padding-left:8px}
+.buying-sets thead th:last-child{width:27%;text-align:right;padding-right:8px}
+.buying-sets tbody th{padding:0}
+.buying-sets tbody td{vertical-align:middle;padding-right:8px}
+.buying-sets button{display:block;width:100%;min-height:44px;padding:8px;text-align:left;overflow-wrap:anywhere}
+.buying-sets button:hover,.buying-sets tr:has([aria-pressed=true]){background:var(--soft)}
+.buying-sets [aria-pressed=true]{color:var(--accent)}
+.buying-sets button:focus-visible{outline-offset:-3px}
+.buying-results h3{margin:0 0 12px;overflow-wrap:anywhere}
+.buying-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,8.5rem),1fr));gap:16px;list-style:none;padding:0;margin:0}
+.buying-cards li{min-width:0;max-width:13rem;font-size:.875rem;overflow-wrap:anywhere}
+.buying-cards img,.buying-no-art{display:block;width:100%;height:auto;aspect-ratio:488/680;border-radius:8px;margin-bottom:5px}
+.buying-cards img{object-fit:contain}
+.buying-no-art{display:grid;place-items:center;padding:8px;text-align:center;background:var(--soft);color:var(--muted)}
+@media(min-width:761px){.buying-sets{position:sticky;top:calc(var(--nav-height) + 12px)}}
+@media(max-width:760px){.buying-results{grid-template-columns:1fr}.buying-sets{max-height:36dvh}}
 .planning-actions{display:flex;flex-wrap:wrap;gap:8px}
 .planning-actions button{max-width:100%;white-space:normal;overflow-wrap:anywhere}
 .planning-scope{min-width:0;margin:0 0 12px;padding:0;border:0}.planning-scope legend{padding:0;font-size:12px;font-weight:600}

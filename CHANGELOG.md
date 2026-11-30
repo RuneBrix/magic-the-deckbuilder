@@ -1,5 +1,9 @@
 # Changelog
 
+## Buying set details — 2026-12-01
+
+- Select a booster set in Buying to see its matching deck cards and artwork from that set. Cards appear beside the results on wide screens and below them on narrow screens (#268).
+
 ## Booster set overlap and faster printing checks — 2026-11-30
 
 - Use Buying to rank booster sets by how many distinct nonbasic Main deck and Command zone cards have a printing in each set (#268).

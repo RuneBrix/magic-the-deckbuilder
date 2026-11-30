@@ -87,7 +87,7 @@ test('printing scans use bounded printing-unique searches and return genuine emp
     if (![expected,fullBatch].includes(q) || p.get('unique') !== 'prints' || p.get('order') !== 'set') throw Error('Unexpected scan query');
     if (['include_multilingual','include_variations'].some(key => p.get(key) !== (prices ? null : 'true'))) throw Error('Unexpected scan scope');
     if (p.get('page') !== '1') return { ok:false, status:404, json:async()=>({ details:'Your query did not match any cards.' }) };
-    return { ok:true, json:async()=>({ has_more:true, data:[{oracle_id:'${first}',set:'tst',prices:{eur:'1.00'}}] }) };
+    return { ok:true, json:async()=>({ has_more:true, data:[{oracle_id:'${first}',set:'tst',lang:'en',prices:{eur:'1.00'},card_faces:[{image_uris:{normal:'https://cards.scryfall.io/normal/test.jpg'}}]}] }) };
   }; await import('./server.mjs');`;
   const child = spawn(process.execPath, ['--input-type=module','--eval',stub], { cwd:new URL('../',import.meta.url), env:{...process.env,PORT:'0'}, stdio:['ignore','pipe','pipe'] });
   try {
@@ -101,8 +101,9 @@ test('printing scans use bounded printing-unique searches and return genuine emp
     }
     const prices = base + new URLSearchParams({oracles,scope:'prices'});
     const sets = base + new URLSearchParams({oracles,scope:'sets'});
-    assert.deepEqual(await (await fetch(prices)).json(), {has_more:true,data:[{oracle_id:first,set:'tst',prices:{eur:'1.00'}}]});
-    assert.deepEqual(await (await fetch(sets)).json(), {has_more:true,data:[{oracle_id:first,set:'tst'}]});
+    const image = 'https://cards.scryfall.io/normal/test.jpg';
+    assert.deepEqual(await (await fetch(prices)).json(), {has_more:true,data:[{oracle_id:first,set:'tst',lang:'en',prices:{eur:'1.00'},card_faces:[{image_uris:{normal:image}}]}]});
+    assert.deepEqual(await (await fetch(sets)).json(), {has_more:true,data:[{oracle_id:first,set:'tst',lang:'en',image}]});
     for (const scope of ['sets','prices']) {
       const full = await fetch(base + new URLSearchParams({oracles:ids.slice(0,19).join(','),scope}));
       assert.equal(full.status,200);

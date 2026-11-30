@@ -10,6 +10,8 @@ Text-deck copy buttons and menus have at least 44×44px hit areas at narrow widt
 
 Buying checks distinct nonbasic cards in Main deck and Command zone. Each card contributes once to every eligible set it appears in, using all pages of paper printings across languages and variants. Counts sort largest first, with ties by set name and code. Eligible sets have a nonpromotional booster pack with a marketplace listing in [MTGJSON SetList](https://mtgjson.com/data-models/set-list/). The catalog is cached for 24 hours. Promo sets, The List, and precon-only sets are excluded. Counts describe set overlap. Individual booster contents, odds and current merchant stock are outside this scope.
 
+The highest-ranked set initially shows its matching deck cards beside the set list, or below it on narrow screens. Select any set to see its matches in name order. Each card appears once, with artwork from a matching printing when available. Selection uses the completed scan and stays with its results during the session.
+
 The check sends only verified rules identities to Scryfall in bounded batches. Missing printing data is disclosed. Failed or cancelled checks do not publish partial-page results. Leaving Buying cancels an active check; a completed result stays available for the same card scope during the session.
 
 ## Quick add (#114)

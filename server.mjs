@@ -37,6 +37,8 @@ async function scanPrintings(search) {
         card_faces: !card?.oracle_id && Array.isArray(card?.card_faces)
           ? card.card_faces.map(face => ({ oracle_id: face?.oracle_id })) : undefined,
         set: card?.set,
+        lang: card?.lang,
+        image: card?.image_uris?.normal ?? card?.card_faces?.[0]?.image_uris?.normal,
       })) : result.data,
     };
   } catch (error) {

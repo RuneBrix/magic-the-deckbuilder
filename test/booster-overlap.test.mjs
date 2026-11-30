@@ -15,18 +15,21 @@ test('booster overlap uses distinct verified playing identities and all pages of
   assert.deepEqual(scope.ids,[id(1),id(2),id(6)]);
   assert.equal(scope.missing,1);
   const sets = [{code:'a',name:'Alpha'}, {code:'b',name:'Beta'}, {code:'c',name:'Charlie'}];
+  const art = 'https://cards.scryfall.io/normal/test.jpg';
   const byPage = [
-    [[1,'b'],[1,'B'],[1,'c'],[2,'plst'],[2,'precon'],[5,'a']],
-    [[2,'b'],[2,'a']],
+    [[1,'b',art+'?lang=ja','ja'],[1,'B',art,'en'],[1,'c','https://invalid.example/card.png'],[2,'plst'],[2,'precon'],[5,'a']],
+    [[2,'b'],[2,'a'],[1,'b',art+'?variant=second','en']],
   ];
   const pages = [];
   const result = await rankBoosterSets(scope.ids,sets,async (ids,page)=>{
     assert.deepEqual(ids,scope.ids);pages.push(page);
-    return { data:byPage[page-1].map(([n,set])=>({oracle_id:id(n),set})), has_more:page===1 };
+    return { data:byPage[page-1].map(([n,set,image,lang])=>({oracle_id:id(n),set,image,lang})), has_more:page===1 };
   });
   assert.deepEqual(pages,[1,2]);
   assert.deepEqual(result,{rows:[
-    {code:'b',name:'Beta',count:2}, {code:'a',name:'Alpha',count:1}, {code:'c',name:'Charlie',count:1},
+    {code:'b',name:'Beta',cards:[{id:id(1),image:art},{id:id(2),image:''}]},
+    {code:'a',name:'Alpha',cards:[{id:id(2),image:''}]},
+    {code:'c',name:'Charlie',cards:[{id:id(1),image:''}]},
   ],missing:1});
   await assert.rejects(rankBoosterSets(scope.ids,sets,async (_ids,page)=>{
     if (page===2) throw Error('Unavailable');
