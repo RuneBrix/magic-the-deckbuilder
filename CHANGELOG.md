@@ -1,5 +1,10 @@
 # Changelog
 
+## Printings and deck collection review — 2026-11-30
+
+- Pick a set and collector number in an overlay with set symbols, ownership markers and pagination at the end of the list. Choose the printing language separately in Card details and the in-deck editor (#266).
+- Choose which deck zones to add to Collection and review the owned copy count before saving. Keep existing quantities or add deck copies, with expandable printing lists and skipped entries (#267).
+
 ## Commander combo evidence — 2026-11-29
 
 - Open Commander Checks to see infinite combos automatically, with card counts, ingredients and conditions. Matching uses Commander Spellbook’s public recipes and keeps deck data local (#276).

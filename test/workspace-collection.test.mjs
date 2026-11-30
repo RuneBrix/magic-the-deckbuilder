@@ -6,6 +6,33 @@ import { budgetPanel } from '../public/budget-view.js';
 import { collectionPage } from '../public/collection-view.js';
 import { workspace, editorCard, editorDeck, formValues, chooseWorkspaceFile, startCardDrag, dropCard } from '../test-support/workspace.mjs';
 
+test('whole-deck collection review leaves empty, unavailable and stale selections unwritten',()=>{
+  const d=editorDeck(), first=d.cards[0], second=d.cards[1];
+  first.card.id='00000000-0000-4000-8000-000000000001';
+  first.card.finishes=['foil','etched'];
+  second.card.id='00000000-0000-4000-8000-000000000002';
+  const empty={...d,id:'empty',cards:[]};
+  const w=workspace({savedWorkspace:JSON.stringify(core.workspaceFile([d,empty],[]))});
+  vm.runInContext('deckCollectionDialog(decks[1])',w.context);
+  assert.match(w.node('#dialog').innerHTML,/This deck is empty/);
+  assert.doesNotMatch(w.node('#dialog').innerHTML,/deck-collection-apply/);
+  vm.runInContext('deckCollectionDialog(decks[0])',w.context);
+  assert.match(w.node('#collection-rows-skipped').innerHTML,/Choose a supported finish in card details/);
+  const toggle = checked => w.node('#deck-collection-zones').onchange({target:{dataset:{collectionZone:'main'},checked}});
+  toggle(false);
+  assert.equal(w.node('#deck-collection-apply').disabled,true);
+  assert.match(w.node('#deck-collection-summary').innerHTML,/0 of 1/);
+  toggle(true);
+  assert.equal(w.node('#deck-collection-apply').disabled,false);
+  vm.runInContext('decks[0].cards[1].qty=3',w.context);
+  w.node('#deck-collection-apply').onclick();
+  assert.match(w.node('#deck-collection-error').textContent,/changed/);
+  vm.runInContext('deckCollectionDialog(decks[0]);collection.push({card:decks[0].cards[1].card,qty:1,finish:"regular"})',w.context);
+  w.node('#deck-collection-apply').onclick();
+  assert.match(w.node('#deck-collection-error').textContent,/changed/);
+  assert.equal(w.writes.length,0);
+});
+
 test('version 2 browser storage renders collection and independent deck ownership planning',()=>{
   const d=editorDeck();d.cards[0].card.prices={eur:'2.00'};d.cards[1].card.prices={eur:null};
   const owned={card:{...editorCard('alternate'),oracle_id:'Ramp spell',set_name:'Other set',collector_number:'7'},finish:'regular',qty:1};

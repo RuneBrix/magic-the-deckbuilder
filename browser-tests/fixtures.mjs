@@ -35,6 +35,9 @@ export async function prepareApp(page) {
   await page.route(/^https:\/\//, route => route.fulfill({
     contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="488" height="680"><rect width="488" height="680" fill="#326747"/></svg>',
   }));
+  await page.route('https://svgs.scryfall.io/sets/tst.svg', route => route.fulfill({
+    contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><path d="M8 1 15 8 8 15 1 8Z M8 5 5 8 8 11 11 8Z" fill-rule="evenodd"/></svg>',
+  }));
   await page.route('**/api/**', async route => {
     const url = new URL(route.request().url());
     let data;
@@ -45,6 +48,8 @@ export async function prepareApp(page) {
       data = { timestamp: new Date().toISOString(), total: 0, matches: [], early: false, uncertain: false };
     } else if (url.pathname === '/api/printings') {
       data = { data: cards.filter(card => card.oracle_id === url.searchParams.get('oracle')), has_more: false };
+    } else if (url.pathname === '/api/collection-sets') {
+      data = [{code:'tst',name:'Smoke Test',icon_svg_uri:'https://svgs.scryfall.io/sets/tst.svg'}];
     } else if (url.pathname === '/api/search') {
       data = { data: cards.slice(0, 3), total_cards: 3, has_more: false };
     } else {
