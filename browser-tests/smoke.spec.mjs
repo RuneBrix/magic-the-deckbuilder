@@ -1175,15 +1175,23 @@ test('visual card controls retain contrast over light and dark art in all palett
 });
 
 test('search, printing dialog, keyboard dismissal and reload retain deck data', async ({ page }) => {
+  const alternate = { ...cards[0], id:'search-test-printing', set_name:'Alternate Release', collector_number:'12a' };
+  await page.route('**/api/printings?**', route=>route.fulfill({ json:{data:[cards[0],alternate],has_more:false} }));
   await page.getByRole('button', { name: 'Search cards', exact: true }).click();
   await page.locator('#raw').fill('Smoke');
   await page.locator('#search-form').getByRole('button', { name: 'Search', exact: true }).click();
   await page.getByRole('button', { name: `Inspect ${cards[0].name}`, exact: true }).click();
   await dialogFits(page);
-  await expect(page.locator('#printing-status')).toContainText('1 printing loaded');
-  await expect(page.locator('#printing-language option')).toHaveCount(1);
+  const dialog = page.getByRole('dialog'), picker = dialog.getByRole('group',{name:'Available printings'});
+  const trigger = dialog.getByRole('button',{name:/^Set \/ printing/});
+  await trigger.click();
+  await expect(picker.getByRole('button',{name:'Alternate Release · #12a',exact:true})).toBeVisible();
+  await expect(dialog.getByLabel('Language',{exact:true})).toHaveValue(cards[0].id);
   await page.keyboard.press('Escape');
-  await expect(page.getByRole('dialog')).not.toBeVisible();
+  await expect(picker).toBeHidden();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Smoke Garden', exact: true })).toBeVisible();
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('arcana.workspace.v2')).decks[0].cards.length)).toBe(40);
