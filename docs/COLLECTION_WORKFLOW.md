@@ -62,7 +62,9 @@ Collection data lives in browser localStorage for the exact app origin (normally
 
 ### Add an entire deck
 
-**Add entire deck to Collection…** in the deck options reviews Main deck, Command zone, Sideboard and Maybeboard together. It totals copies that share a Scryfall printing ID and finish across zones. The ID identifies the language, and missing set, collector number or language labels are shown as unknown. Entries without an exact printing ID or a usable finish are listed as skipped before confirmation. The same finish defaults apply as for selected cards.
+**Add entire deck to Collection…** in the deck options starts with every populated zone selected. Choose which zones to include, then review how many selected copies match a printing and finish already owned. The **Already in Collection** and **Not in Collection** lists expand on demand. Rows show set symbols and codes with aligned quantities. Expand a card name for the full set, collector number, language and finish.
+
+The review totals copies that share a Scryfall printing ID and finish across the selected zones. The ID identifies the language, and missing set, collector number or language labels are shown as unknown. Entries without an exact printing ID or a usable finish are listed as skipped before confirmation. The same finish defaults apply as for selected cards.
 
 The review counts existing copies across all conditions for the exact ID and finish. **Keep amount** adds only variants absent from Collection. **Add additional copies** adds all reviewed copies to lots with condition unrecorded, creating those lots where needed. Another printing, language or finish counts as a separate variant. A stale review, cancellation or failed save leaves the collection intact. The saved deck stays intact. [#267](https://github.com/RuneBrix/magic-the-deckbuilder/issues/267)
 

@@ -1197,32 +1197,66 @@ test('card details, additive Add and the entry editor preserve distinct printing
   const printCard = cards[1];
   const alternate = { ...printCard, id: 'second-printing', set:'second', set_name: 'Second Release', collector_number:'2a', prices: { usd:'2.50', usd_foil:'6.00' } };
   const japanese = { ...printCard, id:'japanese-printing', lang:'ja', image_uris:{normal:'https://cards.scryfall.io/japanese.jpg'} };
+  const printings=Array.from({length:12},(_,i)=>({...printCard,id:'reprint-'+i,collector_number:String(10+i)}));
+  const late={...printCard,id:'late-printing',set:'late',set_name:'Later Release'};
   await page.route('**/api/printings?**', route=>{
     const query=new URL(route.request().url()).searchParams;
     // The Collection lot editor has its own printing lookup.
     const first=query.get('page')==='1' && query.has('multilingual');
-    return route.fulfill({json:first?{data:[printCard,alternate],has_more:true}:{data:[japanese],has_more:false}});
+    return route.fulfill({json:first?{data:[printCard,alternate,...printings],has_more:true}:{data:[japanese,late],has_more:false}});
   });
   await page.getByRole('button',{name:'Smoke Garden',exact:true}).click();
   await page.locator('#editor-layout').selectOption('text-vertical');
   const inspect=page.locator(`[data-inspect="${printCard.id}"]`);
   await inspect.click();
   const dialog=page.getByRole('dialog');
+  const printing=dialog.locator('#printing-selection'), picker=dialog.locator('#view-printing');
+  const more=picker.getByRole('button',{name:'Load more printings',exact:true});
+  const openPicker=async neighbor=>{
+    await printing.scrollIntoViewIfNeeded();
+    const geometry=()=>dialog.evaluate((element,other)=>{
+      const positions=['#printing-selection','#printing-language',other].map(selector=>{
+        const {x,y,width,height}=element.querySelector(selector).getBoundingClientRect();
+        return [x,y,width,height];
+      });
+      return [element.scrollTop,positions];
+    },neighbor);
+    const before=await geometry();
+    if(isMobile)await printing.tap();else await printing.press('Enter');
+    await expect(picker).toBeVisible();
+    expect(await geometry()).toEqual(before);
+    const panel=await picker.boundingBox(), anchor=await printing.boundingBox();
+    expect(Math.min(Math.abs(panel.y-anchor.y-anchor.height),Math.abs(panel.y+panel.height-anchor.y))).toBeLessThan(9);
+    await expect(printing.locator('svg path')).toHaveCount(1);
+  };
+  const loadPage=async()=>{
+    await expect(more).not.toBeInViewport();
+    await picker.evaluate(panel=>{panel.scrollTop=panel.scrollHeight;});
+    await expect(more).toBeInViewport();
+    await more.click();
+    await expect(more).toBeHidden();
+    await expect(picker.getByRole('button',{name:'Later Release · #2',exact:true})).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(picker).toBeHidden();
+    await expect(dialog).toBeVisible();
+    await expect(printing).toBeFocused();
+  };
   await dialogFits(page);
   await expect(dialog).toContainText('3 copies owned of this printing.');
   await expect(dialog.locator('#printing-selection img')).toHaveJSProperty('complete',true);
-  await dialog.getByRole('button',{name:'Load more printings',exact:true}).click();
+  await openPicker('#detail-add-owned');
+  await page.screenshot({path:testInfo.outputPath('card-details.png')});
+  await loadPage();
   const language=dialog.getByLabel('Language',{exact:true});
   await language.selectOption(japanese.id);
   await expect(dialog.locator('#detail-images img')).toHaveAttribute('src',printCard.image_uris.normal);
   await expect(dialog.locator('#printing-selection')).not.toContainText('Owned');
   await language.selectOption(printCard.id);
   await expect(dialog.locator('#printing-selection')).toContainText('Owned');
-  const printing=dialog.locator('#printing-selection');
-  if(isMobile)await printing.tap();else await printing.press('Enter');
+  await openPicker('#detail-add-owned');
   const second=dialog.getByRole('button',{name:'Second Release · #2a',exact:true});
   await expect(second).toBeVisible();
-  await expect(second.locator('img')).toHaveCount(0);
+  await expect(second.locator('img')).toBeHidden();
   if(!isMobile){
     const first=dialog.getByRole('button',{name:'Smoke Test · #2 Owned',exact:true});
     const rowPosition=()=>second.evaluate(row=>row.offsetTop);
@@ -1230,7 +1264,6 @@ test('card details, additive Add and the entry editor preserve distinct printing
     await first.hover();
     expect(await rowPosition()).toBe(before);
   }
-  await page.screenshot({path:testInfo.outputPath('card-details.png')});
   if(isMobile)await second.tap();else{
     await printing.press('Tab');
     await page.keyboard.press('ArrowDown');
@@ -1264,7 +1297,9 @@ test('card details, additive Add and the entry editor preserve distinct printing
   if(isMobile)await menu.tap();else await menu.press('Enter');
   await page.getByRole('menuitem',{name:'Change in-deck card details',exact:true}).click();
   await dialogFits(page);
-  await dialog.getByRole('button',{name:'Load more printings',exact:true}).click();
+  await openPicker('#deck-card-finish');
+  await page.screenshot({path:testInfo.outputPath('edit-printing-overlay.png')});
+  await loadPage();
   await dialog.getByLabel('Finish',{exact:true}).selectOption('foil');
   await expect(dialog.locator('#deck-card-price')).toContainText('Price unavailable');
   await expect(dialog.locator('#load-printings')).toBeHidden();
@@ -1273,7 +1308,8 @@ test('card details, additive Add and the entry editor preserve distinct printing
   expect((await stored()).decks[0].cards[1].finish).toBeUndefined();
   if(isMobile)await menu.tap();else await menu.press('Enter');
   await page.getByRole('menuitem',{name:'Change in-deck card details',exact:true}).click();
-  await dialog.getByRole('button',{name:'Load more printings',exact:true}).click();
+  await openPicker('#deck-card-finish');
+  await loadPage();
   await language.selectOption(japanese.id);
   await dialog.getByLabel('Finish',{exact:true}).selectOption('foil');
   await dialog.getByRole('button',{name:'Save printing and finish',exact:true}).click();
@@ -1307,22 +1343,60 @@ test('entire deck collection review preserves exact variants, existing lots and 
   const menu=page.getByLabel('Deck actions for Smoke Garden',{exact:true});
   const dialog=page.getByRole('dialog',{name:'Add entire deck to Collection',exact:true});
   const open=async()=>{if(isMobile)await menu.tap();else await menu.press('Enter');await action.click();};
+  const sideboard=dialog.getByRole('checkbox',{name:/Sideboard/}), maybe=dialog.getByRole('checkbox',{name:/Maybeboard/});
+  const summary=dialog.locator('#deck-collection-summary');
+  const owned=dialog.locator('#collection-review-owned'), additions=dialog.locator('#collection-review-new');
+  const apply=dialog.getByRole('button',{name:'Add copies',exact:true});
   await open();
-  await expect(dialog).toContainText('Sideboard · 500 copies');
-  await expect(dialog).toContainText('502 × Smoke Card 2');
-  await expect(dialog).toContainText('#22a · EN · Nonfoil · 3 copies owned');
-  await expect(dialog).toContainText('Exact printing unknown');
+  await expect(sideboard).toBeChecked();
+  await expect(sideboard).toHaveAccessibleName('Sideboard 500 copies');
+  await expect(summary).toContainText('502 of 505');
+  await expect(owned.getByRole('table')).toBeHidden();
+  await expect(additions.getByRole('table')).toBeHidden();
   await expect(dialog.getByRole('radio',{name:/Keep amount/})).toBeChecked();
   await dialogFits(page);
+  if(!isMobile)expect((await dialog.boundingBox()).width).toBeGreaterThan(700);
   await page.screenshot({path:testInfo.outputPath('deck-collection-review.png')});
+  await owned.locator(':scope > summary').click();
+  const ownedRow=owned.locator('tbody tr');
+  await expect(ownedRow.getByRole('cell',{name:'502',exact:true})).toBeVisible();
+  await expect(ownedRow.getByRole('cell',{name:'3',exact:true})).toBeVisible();
+  await expect(ownedRow.locator('img')).toHaveJSProperty('complete',true);
+  await expect(ownedRow.getByText(/collector-number suffix/)).toBeHidden();
+  await ownedRow.locator('summary').click();
+  await expect(ownedRow.getByText(/#22a · English · Nonfoil/)).toBeVisible();
+  await ownedRow.locator('summary').click();
+  await additions.locator(':scope > summary').click();
+  await expect(additions.locator('tbody tr')).toHaveCount(2);
+  await page.screenshot({path:testInfo.outputPath('deck-collection-rows.png')});
+  await sideboard.uncheck();
+  await expect(summary).toContainText('2 of 5');
+  await expect(ownedRow.getByRole('cell',{name:'2',exact:true})).toBeVisible();
+  await dialog.locator('#collection-review-skipped > summary').click();
+  await expect(dialog.getByText(/Exact printing unknown/)).toBeVisible();
+  await dialog.getByRole('checkbox',{name:/Main deck/}).uncheck();
+  await maybe.uncheck();
+  await expect(summary).toHaveText('No zones selected.');
+  await expect(apply).toBeDisabled();
+  await sideboard.check();
+  await dialog.getByRole('checkbox',{name:/Main deck/}).check();
+  await maybe.check();
   await page.evaluate(()=>{document.documentElement.style.fontSize='200%';});
   await dialogFits(page);
-  expect(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
+  const widths=await dialog.evaluate(element=>[element.scrollWidth,element.clientWidth]);
+  expect(widths[0]).toBeLessThanOrEqual(widths[1]);
+  if(!isMobile){
+    const viewport=page.viewportSize();
+    await page.setViewportSize({width:700,height:viewport.height});
+    await dialogFits(page);
+    expect((await dialog.boundingBox()).width).toBeLessThan(700);
+    await page.setViewportSize(viewport);
+  }
   await page.keyboard.press('Escape');
   await expect(menu).toBeFocused();
   expect((await stored()).collection).toEqual(before.collection);
   await open();
-  const apply=dialog.getByRole('button',{name:'Add copies',exact:true});
+  await maybe.uncheck();
   await page.evaluate(()=>{
     const write=Storage.prototype.setItem;
     Storage.prototype.setItem=function(key,value){
@@ -1340,7 +1414,7 @@ test('entire deck collection review preserves exact variants, existing lots and 
   await expect(menu).toBeFocused();
   const kept=(await stored()).collection;
   expect(kept.map(lot=>[lot.card.lang,lot.finish,lot.condition,lot.qty])).toEqual([
-    ['en','regular','near_mint',3],['en','foil',undefined,1],['ja','regular',undefined,1],
+    ['en','regular','near_mint',3],['en','foil',undefined,1],
   ]);
   await open();
   await dialog.getByRole('radio',{name:/Add additional copies/}).check();
@@ -1349,7 +1423,7 @@ test('entire deck collection review preserves exact variants, existing lots and 
   await page.reload();
   const after=await stored();
   expect(after.collection.map(lot=>[lot.card.lang,lot.finish,lot.condition,lot.qty])).toEqual([
-    ['en','regular','near_mint',3],['en','foil',undefined,2],['ja','regular',undefined,2],['en','regular',undefined,502],
+    ['en','regular','near_mint',3],['en','foil',undefined,2],['en','regular',undefined,502],['ja','regular',undefined,1],
   ]);
   expect(after.decks).toEqual(before.decks);
 });

@@ -2150,42 +2150,75 @@ const formatLabel = format => format.charAt(0).toUpperCase()+format.slice(1);
 function deckMenu(d) {
   return `<details class="deck-menu" name="deck-actions"><summary data-deck-options="${esc(d.id)}" aria-label="Deck actions for ${esc(d.name)}" title="Deck actions">${icon('more',20)}</summary><div class="deck-menu-actions">${[['rename','Rename / format'],['import','Import cards'],...(view==='deck'?[['suggest-functions','Assign missing functions…']]:[]),['export','Export deck'],['add-to-collection','Add entire deck to Collection…'],['duplicate','Duplicate'],['delete','Delete deck…']].map(([action,label])=>`<button class="${action==='delete'?'danger':''}" data-manage="${action}" data-target="${esc(d.id)}">${label}</button>`).join('')}</div></details>`;
 }
+function deckCollectionRows(rows, showOwned) {
+  return `<table class="deck-collection-rows"><colgroup><col><col class="collection-set-col"><col class="collection-count-col"><col class="collection-count-col"></colgroup>
+    <thead><tr><th scope="col">Card</th><th scope="col">Set</th><th scope="col">Deck</th>${showOwned?'<th scope="col">Owned</th>':'<th aria-hidden="true"></th>'}</tr></thead>
+    <tbody>${rows.map(({card,qty,finish,owned})=>`<tr><th scope="row"><details class="collection-printing-detail"><summary><span>${esc(card.name)}</span>${icon('down',14)}</summary>
+      <small>${esc(card.set_name || card.set || 'Unknown set')} · #${esc(card.collector_number || '?')} · ${esc(printingLanguageName(printingLanguage(card)))} · ${{regular:'Nonfoil',foil:'Foil',etched:'Etched'}[finish]}</small></details></th>
+      <td><span class="collection-set-code">${setSymbol(card)}<abbr title="${esc(card.set_name || 'Unknown set')}">${esc(printingSet(card).toUpperCase() || '—')}</abbr></span></td>
+      <td>${qty}</td>${showOwned?`<td>${owned}</td>`:'<td aria-hidden="true"></td>'}</tr>`).join('')}</tbody></table>`;
+}
 function deckCollectionDialog(deck) {
-  const {printings,skipped} = deckCollectionReview(deck,collection);
   const deckSnapshot = JSON.stringify(deck.cards), inventorySnapshot = JSON.stringify(collection);
-  const duplicates = printings.filter(row=>row.owned);
-  const qty = rows => rows.reduce((total,row)=>total+row.qty,0);
-  const zones = Object.entries(ZONES).flatMap(([zone,label])=>{
-    const copies = qty(deck.cards.filter(entry=>zoneFor(entry)===zone));
-    return copies ? [`${label} · ${copyCount(copies)}`] : [];
-  });
-  const preview = (rows, label) => `<ul class="batch-review">${rows.map(row=>`<li>${row.qty} × ${esc(row.card.name)}<small>${esc(row.card.set_name || row.card.set || 'Unknown set')} · #${esc(row.card.collector_number || '?')} · ${esc(printingLanguage(row.card).toUpperCase() || 'Language unknown')} · ${label(row)}</small></li>`).join('')}</ul>`;
-  const variant = row => ({regular:'Nonfoil',foil:'Foil',etched:'Etched'})[row.finish];
-  const additions = printings.filter(row=>!row.owned);
-  const countText = rows => copyCount(qty(rows));
-  showDialog(`<h2>Add entire deck to Collection</h2><p class="batch-scope"><strong>${esc(deck.name)}</strong> · ${copyCount(qty(deck.cards))}</p>
-    <p>${zones.length?zones.join(' / '):'This deck is empty.'}</p>
-    ${printings.length?`<p>New copies are recorded with condition unrecorded.</p>`:''}
-    ${duplicates.length?`<h3>Already in Collection</h3>${preview(duplicates,row=>`${variant(row)} · ${copyCount(row.owned)} owned`)}
-      <fieldset class="deck-collection-choice"><legend>Already owned printings</legend>
-        <label><input type="radio" name="deck-collection-duplicates" value="keep" checked> <span>Keep amount <small>Add ${countText(additions)}.</small></span></label>
-        <label><input type="radio" id="deck-collection-add-all" name="deck-collection-duplicates" value="add"> <span>Add additional copies <small>Add ${countText(printings)}.</small></span></label>
-      </fieldset>`:''}
-    ${additions.length?`<details class="planning-help"${duplicates.length?'':' open'}><summary>New variants · ${countText(additions)}</summary>${preview(additions,variant)}</details>`:''}
-    ${skipped.length?`<details class="planning-help" open><summary>Skipped · ${countText(skipped)}</summary>${preview(skipped,row=>`${ZONES[row.zone]} · ${row.problem}`)}</details>`:''}
+  const zones = Object.entries(ZONES).map(([zone,label])=>({zone,label,copies:zoneCount(deck,zone)}));
+  const included = new Set(zones.filter(zone=>zone.copies).map(({zone})=>zone));
+  const countText = rows => copyCount(count({cards:rows}));
+  const list = (id,label) => `<details class="deck-collection-list" id="collection-review-${id}" hidden>
+    <summary><span>${label}</span><small id="collection-count-${id}"></small>${icon('down',16)}</summary><div id="collection-rows-${id}"></div></details>`;
+  showDialog(`<section class="deck-collection-review"><h2>Add entire deck to Collection</h2><p class="deck-collection-name">${esc(deck.name)}</p>
+    ${included.size?`<fieldset class="deck-collection-options" id="deck-collection-zones"><legend>Zones to include</legend><div class="deck-collection-zone-grid">
+      ${zones.map(({zone,label,copies})=>`<label><input type="checkbox" data-collection-zone="${zone}" ${copies?'checked':'disabled'}><span>${label}<small>${copyCount(copies)}</small></span></label>`).join('')}</div></fieldset>
+      <p id="deck-collection-summary" role="status"></p>
+      <fieldset class="deck-collection-options" id="deck-collection-choice" hidden><legend>Already owned printings</legend><div class="deck-collection-quantity-options">
+        <label><input type="radio" name="deck-collection-duplicates" value="keep" checked><span>Keep amount<small id="deck-collection-keep-count"></small></span></label>
+        <label><input type="radio" id="deck-collection-add-all" name="deck-collection-duplicates" value="add"><span>Add additional copies<small id="deck-collection-add-count"></small></span></label>
+      </div></fieldset>
+      <div class="deck-collection-lists">${list('owned','Already in Collection')}${list('new','Not in Collection')}${list('skipped','Skipped')}</div>`:'<p>This deck is empty.</p>'}
     <p class="query-error" id="deck-collection-error" role="alert" hidden></p>
-    <div class="settings-actions"><button class="secondary" id="deck-collection-cancel" autofocus>Cancel</button>${printings.length?'<button class="primary" id="deck-collection-apply">Add copies</button>':''}</div>`);
+    <div class="settings-actions"><button class="secondary" id="deck-collection-cancel" autofocus>Cancel</button>${included.size?'<button class="primary" id="deck-collection-apply">Add copies</button>':''}</div></section>`);
   $('#deck-collection-cancel').onclick = closeDialog;
-  if (!printings.length) return;
+  if (!included.size) return;
   const apply = $('#deck-collection-apply'), error = $('#deck-collection-error'), addAll = $('#deck-collection-add-all');
-  let applied = false;
+  const choice = $('#deck-collection-choice'), zonesField = $('#deck-collection-zones');
+  const paintSymbols = mountSetSymbols($('.deck-collection-lists'));
+  let applied = false, printings = [], additions = [];
+  function updateReview() {
+    const cards = deck.cards.filter(entry=>included.has(zoneFor(entry)));
+    const review = deckCollectionReview({cards},collection);
+    printings = review.printings;
+    const owned = printings.filter(row=>row.owned);
+    additions = printings.filter(row=>!row.owned);
+    $('#deck-collection-summary').innerHTML = cards.length
+      ? `<strong>${count({cards:owned})} of ${count({cards})}</strong> selected copies match a printing and finish you own.` : 'No zones selected.';
+    choice.hidden = !owned.length;
+    $('#deck-collection-keep-count').textContent = `Add ${countText(additions)}`;
+    $('#deck-collection-add-count').textContent = `Add ${countText(printings)}`;
+    for (const [id,rows] of [['owned',owned],['new',additions],['skipped',review.skipped]]) {
+      $(`#collection-review-${id}`).hidden = !rows.length;
+      $(`#collection-count-${id}`).textContent = id==='skipped' ? countText(rows) : `${rows.length} ${rows.length===1?'variant':'variants'}`;
+      $(`#collection-rows-${id}`).innerHTML = !rows.length ? '' : id==='skipped'
+        ? `<ul class="deck-collection-skips">${rows.map(row=>`<li><strong>${row.qty} × ${esc(row.card.name)}</strong><small>${ZONES[row.zone]} · ${row.problem}</small></li>`).join('')}</ul>`
+        : deckCollectionRows(rows,id==='owned');
+    }
+    paintSymbols();
+    apply.disabled = !printings.length;
+    error.hidden = true;
+  }
+  zonesField.onchange = event => {
+    const {collectionZone} = event.target.dataset;
+    if (!collectionZone) return;
+    if (event.target.checked) included.add(collectionZone);
+    else included.delete(collectionZone);
+    updateReview();
+  };
+  updateReview();
   apply.onclick = () => {
-    if (applied || $('#dialog').open===false) return;
+    if (applied || apply.disabled || $('#dialog').open===false) return;
     try {
       if (!decks.includes(deck) || JSON.stringify(deck.cards)!==deckSnapshot || JSON.stringify(collection)!==inventorySnapshot) {
         throw Error('The deck or Collection changed. Close this review and open it again.');
       }
-      const entries = addAll?.checked ? printings : additions;
+      const entries = addAll.checked ? printings : additions;
       if (entries.length) commitCollection(addEntriesToCollection(collection,entries));
       applied = true;
       closeDialog();
@@ -2975,10 +3008,10 @@ function bindSettings() {
   $('#settings-restore').onclick=restore;
 }
 const printingControls=`<div class="printing-fields"><div><span class="printing-field-label" id="printing-label">Set / printing</span>
-  <details id="view-printing" class="printing-picker"><summary id="printing-selection" aria-labelledby="printing-label printing-selection"></summary>
-  <div id="printing-choices" role="group" aria-label="Available printings"></div></details></div>
-  <div><label for="printing-language">Language</label><select id="printing-language"></select></div></div>
-  <p id="printing-status" role="status"></p><button type="button" class="secondary" id="load-printings" hidden>Load more printings</button>`;
+  <button type="button" id="printing-selection" popovertarget="view-printing" aria-labelledby="printing-label printing-selection"></button>
+  <div id="view-printing" class="printing-picker" popover><div id="printing-choices" role="group" aria-label="Available printings"></div>
+  <p id="printing-status" role="status"></p><button type="button" id="load-printings" hidden>Load more printings</button></div></div>
+  <div><label for="printing-language">Language</label><select id="printing-language"></select></div></div>`;
 
 const printingSet = card => String(card.set || '').toLowerCase();
 const printingGroupKey = card => card.set && card.collector_number ? JSON.stringify([printingSet(card),String(card.collector_number)]) : card.id;
@@ -2996,20 +3029,35 @@ function loadPrintingSetIcons() {
     return url ? [[set.code,url]] : [];
   }))).catch(()=>{printingSetIcons=undefined;return new Map();});
 }
+function setSymbol(card) {
+  const code = printingSet(card);
+  return `<span class="set-symbol" aria-hidden="true"${code?` data-set-symbol="${esc(code)}"`:''}></span>`;
+}
+function mountSetSymbols(root) {
+  let icons;
+  function paint() {
+    if (!icons || !root.isConnected) return;
+    for (const symbol of root.querySelectorAll('[data-set-symbol]:empty')) {
+      const url = icons.get(symbol.dataset.setSymbol);
+      if (url) symbol.innerHTML = `<img src="${esc(url)}" alt="" loading="lazy">`;
+    }
+  }
+  root.addEventListener('error',event=>{if(event.target.parentElement?.dataset.setSymbol) event.target.hidden=true;},true);
+  loadPrintingSetIcons().then(available=>{icons=available;paint();});
+  return paint;
+}
 
 function mountPrintings(state, onSelect) {
-  const picker=$('#view-printing'), summary=$('#printing-selection'), choices=$('#printing-choices');
-  const language=$('#printing-language'), status=$('#printing-status'), button=$('#load-printings');
+  const picker=$('#view-printing'), trigger=$('#printing-selection'), choices=$('#printing-choices');
+  const language=$('#printing-language'), status=$('#printing-status'), moreButton=$('#load-printings');
   const oracleId=state.source.oracle_id, owned=new Set(collection.map(lot=>lot.card.id));
   const live=()=>picker.isConnected && $('#dialog').open!==false;
-  let groups, selected, icons = new Map();
-  const loaded=()=>`${groups.length} ${groups.length===1?'printing':'printings'} loaded${state.more?' · more printings or languages available':''}.`;
+  let groups, selected, paintSymbols, loadingPrintings=false;
   function row(card,lang) {
-    const url = icons.get(printingSet(card));
-    return `<span class="set-symbol" aria-hidden="true">${url?`<img alt="" src="${esc(url)}" loading="lazy">`:''}</span><span class="printing-name">${esc(card.set_name || card.set || 'Unknown set')} · #${esc(card.collector_number || '?')}</span>${lang && owned.has(lang.id)?'<span class="printing-owned">Owned</span>':''}`;
+    return `${setSymbol(card)}<span class="printing-name">${esc(card.set_name || card.set || 'Unknown set')} · #${esc(card.collector_number || '?')}</span>${lang && owned.has(lang.id)?'<span class="printing-owned">Owned</span>':''}`;
   }
   function renderOptions() {
-    const focused = document.activeElement?.dataset?.printingChoice, scroll = choices.scrollTop;
+    const focused = document.activeElement?.dataset?.printingChoice, scroll = picker.scrollTop;
     const editions = new Map();
     for (const card of state.printings) {
       const key = printingGroupKey(card);
@@ -3020,7 +3068,7 @@ function mountPrintings(state, onSelect) {
     selected = groups.find(group=>group.some(card=>card.id===state.card.id));
     const active = selected.find(card=>card.id===state.card.id);
     const code = printingLanguage(active);
-    summary.innerHTML = row(active,active);
+    trigger.innerHTML = `${row(active,active)}${icon('down',16)}`;
     choices.innerHTML = groups.map((group,index)=>{
       const exact = group===selected ? active : group.find(card=>printingLanguage(card)===code);
       return `<button type="button" data-printing-choice="${index}"${group===selected?' aria-current="true"':''}>${row(group[0],exact)}</button>`;
@@ -3030,7 +3078,8 @@ function mountPrintings(state, onSelect) {
     language.innerHTML = [...languages].map(([value,card])=>`<option value="${esc(card.id)}">${esc(printingLanguageName(value))}</option>`).join('');
     language.value = active.id;
     if (focused!==undefined) choices.querySelector(`[data-printing-choice="${focused}"]`)?.focus({preventScroll:true});
-    choices.scrollTop = scroll;
+    picker.scrollTop = scroll;
+    paintSymbols?.();
   }
   function choose(card) {
     if (state.card.id!==card.id) state.card=card;
@@ -3043,29 +3092,28 @@ function mountPrintings(state, onSelect) {
     const group=groups[Number(option.dataset.printingChoice)];
     const code=printingLanguage(selected.find(card=>card.id===state.card.id));
     choose(group===selected ? state.card : group.find(card=>printingLanguage(card)===code) || group.find(card=>printingLanguage(card)==='en') || group[0]);
-    picker.open=false;
-    summary.focus();
+    picker.hidePopover();
+    trigger.focus({preventScroll:true});
   };
   choices.onkeydown=event=>{
     if (!['ArrowDown','ArrowUp','Home','End'].includes(event.key)) return;
     const index=Number(event.target.dataset.printingChoice);
     if (!Number.isInteger(index)) return;
     event.preventDefault();
+    if((event.key==='End' || event.key==='ArrowDown' && index===groups.length-1) && !moreButton.hidden){moreButton.focus();return;}
     const next=event.key==='Home'?0:event.key==='End'?groups.length-1:Math.max(0,Math.min(groups.length-1,index+(event.key==='ArrowDown'?1:-1)));
     choices.querySelector(`[data-printing-choice="${next}"]`)?.focus();
   };
-  picker.onkeydown=event=>{
-    if (event.key!=='Escape' || !picker.open) return;
+  moreButton.onkeydown=event=>{
+    if(event.key!=='ArrowUp' && event.key!=='Home')return;
     event.preventDefault();
-    event.stopPropagation();
-    picker.open=false;
-    summary.focus();
+    choices.querySelector(`[data-printing-choice="${event.key==='Home'?0:groups.length-1}"]`)?.focus();
   };
-  picker.addEventListener('error',event=>{if(event.target.tagName==='IMG') event.target.hidden=true;},true);
   language.onchange=()=>choose(selected.find(card=>card.id===language.value)||state.card);
-  button.onclick=async()=>{
-    if(!oracleId || button.disabled || (state.page&&!state.more))return;
-    button.disabled=true;status.textContent='Loading printings…';
+  moreButton.onclick=async()=>{
+    if(!oracleId || loadingPrintings || (state.page&&!state.more))return;
+    const previousCount=groups.length;
+    loadingPrintings=true;moreButton.setAttribute('aria-disabled','true');status.textContent='Loading printings…';
     try{
       const page=state.page+1,data=await api('/api/printings?'+new URLSearchParams({oracle:oracleId,page,multilingual:'1'}));
       if(!live())return;
@@ -3075,18 +3123,20 @@ function mountPrintings(state, onSelect) {
       state.page=page;state.more=Boolean(data.has_more);
       renderOptions();
       onSelect();
-      status.textContent=loaded();
-      if(!state.more && document.activeElement===button)summary.focus();
-      button.hidden=!state.more;button.textContent='Load more printings';
+      status.textContent='';
+      if(document.activeElement===moreButton && picker.matches(':popover-open')) {
+        choices.querySelector(`[data-printing-choice="${Math.min(previousCount,groups.length-1)}"]`)?.focus();
+      }
+      moreButton.hidden=!state.more;moreButton.textContent='Load more printings';
     }catch(error){
-      if(live()){status.textContent=error.message;button.hidden=false;button.textContent='Retry loading printings';}
-    }finally{button.disabled=false;}
+      if(live()){status.textContent=error.message;moreButton.hidden=false;moreButton.textContent='Retry loading printings';}
+    }finally{loadingPrintings=false;moreButton.removeAttribute('aria-disabled');}
   };
   renderOptions();
-  button.hidden=!state.more;
-  status.textContent=state.page?loaded():oracleId?'':'Other printings are unavailable for this stored card. Find it again in search.';
-  if(!state.page && oracleId)button.onclick();
-  loadPrintingSetIcons().then(available=>{if(live()){icons=available;renderOptions();}});
+  moreButton.hidden=!state.more;
+  if(!oracleId)status.textContent='Other printings are unavailable for this stored card. Find it again in search.';
+  if(!state.page && oracleId)moreButton.onclick();
+  paintSymbols=mountSetSymbols($('.printing-fields'));
 }
 
 function printingState(card) {return {source:card,card,printings:[card],page:0,more:false};}

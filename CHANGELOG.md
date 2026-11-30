@@ -2,8 +2,8 @@
 
 ## Printings and deck collection review — 2026-11-30
 
-- Pick a set and collector number with its set symbol and ownership marker. Choose the printing language separately in Card details and the in-deck editor (#266).
-- Review an entire deck before adding it to Collection. Keep amounts for existing exact variants or add the deck copies, with per-zone totals and skipped entries shown before saving (#267).
+- Pick a set and collector number in an overlay with set symbols, ownership markers and pagination at the end of the list. Choose the printing language separately in Card details and the in-deck editor (#266).
+- Choose which deck zones to add to Collection and review the owned copy count before saving. Keep existing quantities or add deck copies, with expandable printing lists and skipped entries (#267).
 
 ## Commander combo evidence — 2026-11-29
 

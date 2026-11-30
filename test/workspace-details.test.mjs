@@ -56,7 +56,7 @@ test('details open the exact row printing, expose stored legality and owned copi
   assert.doesNotMatch(w.node('#detail-facts').innerHTML,/Mana value|Language| · JA/);
   assert.match(w.node('#detail-ownership').textContent,/3 copies owned/);
   assert.match(w.node('#detail-images').innerHTML,/en\.jpg/);
-  assert.match(w.node('#printing-selection').innerHTML,/stored\.svg.*Stored release · #12a.*Owned/);
+  assert.match(w.node('#printing-selection').innerHTML,/data-set-symbol="stored".*Stored release · #12a.*Owned/);
   assert.doesNotMatch(w.node('#printing-choices').innerHTML,/Japanese|English|2026-/);
   assert.match(w.node('#printing-language').innerHTML,/Japanese.*English/);
   w.node('#printing-language').value=english.id;

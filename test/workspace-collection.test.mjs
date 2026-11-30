@@ -17,7 +17,13 @@ test('whole-deck collection review leaves empty, unavailable and stale selection
   assert.match(w.node('#dialog').innerHTML,/This deck is empty/);
   assert.doesNotMatch(w.node('#dialog').innerHTML,/deck-collection-apply/);
   vm.runInContext('deckCollectionDialog(decks[0])',w.context);
-  assert.match(w.node('#dialog').innerHTML,/Choose a supported finish in card details/);
+  assert.match(w.node('#collection-rows-skipped').innerHTML,/Choose a supported finish in card details/);
+  const toggle = checked => w.node('#deck-collection-zones').onchange({target:{dataset:{collectionZone:'main'},checked}});
+  toggle(false);
+  assert.equal(w.node('#deck-collection-apply').disabled,true);
+  assert.match(w.node('#deck-collection-summary').innerHTML,/0 of 1/);
+  toggle(true);
+  assert.equal(w.node('#deck-collection-apply').disabled,false);
   vm.runInContext('decks[0].cards[1].qty=3',w.context);
   w.node('#deck-collection-apply').onclick();
   assert.match(w.node('#deck-collection-error').textContent,/changed/);
