@@ -847,8 +847,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);font-style:italic;fo
 .results-heading h2{font-size:23px}
 .results-heading,.search-idle{border-top:1px solid var(--line)}
 .results-heading{padding-top:20px;align-items:flex-start}
-.search-idle{margin-top:22px;min-block-size:clamp(10rem,42svh,30rem);padding:24px 12px;color:var(--muted);text-align:center}
-.search-idle p{display:flex;align-items:center;justify-content:center;gap:8px;font-size:.9375rem}
+.search-idle{display:grid;place-items:center;margin-top:22px;min-block-size:clamp(10rem,42svh,30rem);padding:24px 12px;color:color-mix(in srgb,var(--ink) 60%,var(--ground));text-align:center}
+:root[data-theme=dark] .search-idle{color:color-mix(in srgb,var(--ink) 46%,var(--ground))}
+.search-idle p{font-size:1.75rem;line-height:1.35;text-wrap:balance}
+.search-idle svg{margin-inline-end:10px}
 .results-heading>div:first-child{display:block}
 .results-heading #result-count{display:block;margin-top:6px;line-height:1.6}
 .results-controls{flex-direction:row}

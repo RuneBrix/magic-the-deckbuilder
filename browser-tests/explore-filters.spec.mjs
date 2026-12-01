@@ -374,8 +374,30 @@ test('Explore leaves scroll room for filters before a search and retains results
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   await expect(prompt).toBeInViewport();
   expect(await page.locator('#search-tools').evaluate(node => node.getBoundingClientRect().bottom / innerHeight)).toBeLessThan(0.65);
+  const promptGeometry = () => idle.evaluate(area => {
+    const box = area.getBoundingClientRect();
+    const line = area.querySelector('p');
+    const promptBox = line.getBoundingClientRect();
+    return {
+      offset: Math.abs(box.top + box.height / 2 - promptBox.top - promptBox.height / 2),
+      size: parseFloat(getComputedStyle(line).fontSize),
+    };
+  });
+  const normal = await promptGeometry();
+  expect(normal.offset).toBeLessThan(2);
+  expect(normal.size).toBeGreaterThanOrEqual(24);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
   await page.screenshot({ path: testInfo.outputPath('idle-search-space.png') });
+  await page.locator('html').evaluate(node => {
+    node.style.fontSize = `${parseFloat(getComputedStyle(node).fontSize) * 2}px`;
+  });
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect(prompt).toBeInViewport();
+  const large = await promptGeometry();
+  expect(large.offset).toBeLessThan(2);
+  expect(large.size).toBeCloseTo(normal.size * 2, 0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  await page.locator('html').evaluate(node => { node.style.removeProperty('font-size'); });
   await raw.fill('(t:elf');
   await raw.press('Enter');
   await expect(page.locator('#query-error')).toContainText('Guided edits are paused');
