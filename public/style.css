@@ -1250,6 +1250,7 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 #basic-land-form p{margin:0}
 #basic-land-form button,#basic-land-cancel,#basic-land-apply{min-height:44px}
 #basic-land-mix{margin-block:16px}
+#basic-land-mix:focus-visible{outline-offset:4px}
 #basic-land-mix details{margin-top:12px}
 :is(#basic-land-status,#basic-land-error):empty{margin:0}
 #basic-land-error{color:var(--danger)}
@@ -1257,7 +1258,7 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 .basic-land-table :is(th,td){text-align:right;padding:8px 0 8px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
 .basic-land-table th{font-weight:550}
 .basic-land-table th:first-child{text-align:left;padding-left:0}
-.basic-land-table thead th:not(:first-child){white-space:nowrap}
+.basic-land-table :is(td,thead th:not(:first-child)){white-space:nowrap}
 .mana-distributions{--chart-W:#eee7d0;--chart-U:#70add0;--chart-B:#635471;--chart-R:#ca6a53;--chart-G:#729a6c;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px;margin-top:16px}
 .mana-distributions h4{font-size:13px;margin:0 0 12px}
 .mana-chart{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}

@@ -86,6 +86,11 @@ test('basic-land optimizer previews quantities, cancels and retries a failed sav
   await page.addStyleTag({ content: ':root{font-size:200%}' });
   await noOverflow(page);
   expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await dialog.getByRole('cell', { name: '+10', exact: true }).evaluate(cell => {
+    const text = document.createRange();
+    text.selectNodeContents(cell);
+    return text.getClientRects().length;
+  })).toBe(1);
   await dialog.screenshot({ path: testInfo.outputPath('basic-land-enlarged.png') });
   await page.evaluate(() => {
     const original = Storage.prototype.setItem;
