@@ -3,6 +3,7 @@
 ## Basic-land optimizer — 2026-12-01
 
 - Set a Main deck land target in Statistics, preview how many copies of each basic land to add or remove, and apply the reviewed mix. The proposal accounts for existing mana production and keeps special basics in place (#281).
+- The optimizer uses one Preview and Apply button, keeps existing land rows in order and shows additions in green and removals in red.
 
 ## Search cards function previews — 2026-12-01
 

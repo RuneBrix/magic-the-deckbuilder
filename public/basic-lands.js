@@ -13,7 +13,7 @@ export function basicLandContext(deck) {
   const basics = new Map();
   const current = emptyCounts();
   const demand = emptyCounts();
-  let nonbasic = 0, protectedBasics = 0, incomplete = identity.incomplete;
+  let nonbasic = 0, protectedBasics = 0;
 
   for (const { card, qty } of main) {
     if (!isLand(card)) continue;
@@ -31,7 +31,6 @@ export function basicLandContext(deck) {
   for (const { card, qty } of playing) {
     if (isLand(card)) continue;
     const costs = cardManaCosts(card);
-    if (!costs.length || costs.some(cost => typeof cost !== 'string')) incomplete = true;
     for (const cost of costs.filter(value => typeof value === 'string')) {
       for (const [, symbol] of cost.matchAll(/\{([^{}]+)\}/g)) {
         const options = [...new Set(symbol.split('/').filter(code => Object.hasOwn(names, code)))];
@@ -46,16 +45,13 @@ export function basicLandContext(deck) {
   for (const entry of playing) {
     const { card, qty } = entry;
     if (zoneFor(entry) === 'main' && isAdjustable(card)) continue;
-    if (!Array.isArray(card.produced_mana) || card.produced_mana.some(code => !Object.hasOwn(names, code))) {
-      if (isLand(card) || card.produced_mana !== undefined || card.object !== 'card') incomplete = true;
-      continue;
-    }
+    if (!Array.isArray(card.produced_mana) || card.produced_mana.some(code => !Object.hasOwn(names, code))) continue;
     const options = [...new Set(card.produced_mana.filter(code => colors.includes(code)))];
     for (const code of options) sources[code] += qty / options.length;
   }
 
   const landCount = nonbasic + [...basics.values()].reduce((sum, qty) => sum + qty, 0);
-  return { basics, current, demand, sources, nonbasic, protectedBasics, landCount, colors, incomplete,
+  return { basics, current, demand, sources, nonbasic, protectedBasics, landCount, colors,
     commanderIdentityMissing: deck.format === 'commander' && (!commanders.length || identity.incomplete), hasCards: playing.length > 0 };
 }
 
@@ -99,7 +95,6 @@ export function missingBasicPrintings(deck, plan) {
 
 export function stageBasicLands(deck, plan, printings) {
   const staged = structuredClone(deck);
-  const changes = [];
   for (const row of plan.filter(row => row.delta).sort((a, b) => a.delta - b.delta)) {
     const variants = staged.cards.filter(entry => zoneFor(entry) === 'main'
       && entry.card.name === row.name && isAdjustable(entry.card));
@@ -108,7 +103,6 @@ export function stageBasicLands(deck, plan, printings) {
       for (const entry of variants.reverse()) {
         const removed = Math.min(remaining, entry.qty);
         entry.qty -= removed;
-        changes.push({ ...entry, delta: -removed });
         remaining -= removed;
         if (!remaining) break;
       }
@@ -117,15 +111,13 @@ export function stageBasicLands(deck, plan, printings) {
       const existing = variants.find(entry => eligiblePrinting(entry.card, row, deck.format));
       if (existing) {
         existing.qty += row.delta;
-        changes.push({ ...existing, delta: row.delta });
       } else {
         const printing = printings.find(card => eligiblePrinting(card, row, deck.format) && deckFinishOptions(card).length);
         if (!printing) throw Error(`No verified ${row.name} printing is available for this format. Try another land count or add lands in Cards.`);
-        const added = addDeckCopies(staged, printing, row.delta, 'main');
-        changes.push({ ...added, delta: row.delta });
+        addDeckCopies(staged, printing, row.delta, 'main');
       }
     }
   }
   validateBackup([staged]);
-  return { staged, changes };
+  return staged;
 }

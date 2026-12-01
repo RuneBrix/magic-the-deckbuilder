@@ -53,26 +53,43 @@ test('basic-land optimizer previews quantities, cancels and retries a failed sav
   const target = dialog.getByLabel('Target total lands');
   const preview = dialog.getByRole('button', { name: 'Preview changes' });
   const apply = dialog.getByRole('button', { name: 'Apply changes' });
+  const primary = dialog.locator('#basic-land-action');
+  const landNames = dialog.getByRole('rowheader');
   const activate = async (control) => isMobile ? control.tap() : control.press('Enter');
   await expect(target).toBeFocused();
   await expect(target).toHaveValue('30');
+  await expect(primary).toHaveText('Preview changes');
+  await expect(preview).toBeEnabled();
+  if (!isMobile) await preview.hover();
+  await expect(preview).toHaveCSS('cursor', 'pointer');
+  await expect(apply).toHaveCount(0);
+  await expect(landNames).toHaveText(['Forest', 'Snow-Covered Forest']);
   await expect(dialog.getByRole('row', { name: 'Forest 4', exact: true })).toBeVisible();
+  await dialog.screenshot({ path: testInfo.outputPath('basic-land-before-preview.png') });
   await target.fill('25');
   await activate(preview);
   await expect(dialog.getByRole('alert')).toContainText('Choose at least 26 lands');
-  await expect(apply).toBeDisabled();
+  await expect(apply).toHaveCount(0);
   await target.fill('36');
   await expect(dialog.locator('#basic-land-slots b')).toHaveText('11');
   await activate(preview);
   await expect(dialog.getByRole('alert')).toContainText('Scryfall is temporarily unavailable.');
-  await expect(apply).toBeDisabled();
+  await expect(apply).toHaveCount(0);
   expect(await storedWorkspace(page)).toEqual(snapshot);
   await activate(preview);
   await expect(dialog.getByRole('row', { name: 'Island 0 10 +10' })).toBeVisible();
   await expect(dialog.getByRole('row', { name: 'Forest 4 0 -4', exact: true })).toBeVisible();
   await expect(dialog.getByRole('row', { name: 'Snow-Covered Forest 1 1 —', exact: true })).toBeVisible();
-  await dialog.getByText('Review printing changes').click();
-  await expect(dialog.getByText('Smoke Test · #31 · EN · Nonfoil')).toBeVisible();
+  await expect(landNames).toHaveText(['Forest', 'Snow-Covered Forest', 'Island']);
+  await expect(primary).toHaveText('Apply changes');
+  await expect(preview).toHaveCount(0);
+  const dark = testInfo.project.name.endsWith('-dark');
+  await expect(dialog.getByRole('cell', { name: '+10', exact: true })).toHaveCSS('color', dark ? 'rgb(180, 215, 173)' : 'rgb(48, 93, 67)');
+  await expect(dialog.getByRole('cell', { name: '-4', exact: true })).toHaveCSS('color', dark ? 'rgb(240, 176, 171)' : 'rgb(162, 54, 62)');
+  await expect(dialog.getByText('Review printing changes')).toHaveCount(0);
+  await expect(dialog.getByText('Some mana or color identity data is missing.', { exact: false })).toHaveCount(0);
+  await target.press('Enter');
+  await expect(apply).toBeEnabled();
   expect(await storedWorkspace(page)).toEqual(snapshot);
   await page.keyboard.press('Escape');
   await expect(action).toBeFocused();
@@ -133,6 +150,7 @@ test('basic-land optimizer discards outdated previews and keeps workspace writes
   await target.fill('36');
   await preview.click();
   await expect(dialog.getByRole('status')).toContainText('Looking up');
+  await expect(preview).toBeDisabled();
   await target.fill('26');
   await preview.click();
   await expect(dialog.getByRole('row', { name: 'Forest 4 0 -4', exact: true })).toBeVisible();
@@ -140,6 +158,13 @@ test('basic-land optimizer discards outdated previews and keeps workspace writes
   release();
   await response;
   await expect(dialog.getByRole('row', { name: /Island 0 10/ })).toHaveCount(0);
+  await expect(apply).toBeEnabled();
+  await target.fill('27');
+  await expect(apply).toHaveCount(0);
+  await expect(preview).toBeEnabled();
+  await expect(dialog.getByRole('row', { name: 'Forest 4', exact: true })).toBeVisible();
+  await target.fill('26');
+  await preview.click();
   await expect(apply).toBeEnabled();
   await page.evaluate(() => {
     const key = 'arcana.workspace.v2', data = JSON.parse(localStorage.getItem(key));
@@ -156,7 +181,7 @@ test('basic-land optimizer discards outdated previews and keeps workspace writes
   await target.fill('26');
   await preview.click();
   await expect(dialog.getByRole('alert')).toContainText('The saved workspace changed');
-  await expect(apply).toBeDisabled();
+  await expect(apply).toHaveCount(0);
 });
 
 test('navigation geometry reserves touch targets in a shorter sticky header',async({page,isMobile},testInfo)=>{

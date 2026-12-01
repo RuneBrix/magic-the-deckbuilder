@@ -33,8 +33,8 @@ test('basic-land optimizer balances demand against fixed sources and honors zone
   assert.deepEqual(mix(plan), { Island: 10 });
   assert.deepEqual(missingBasicPrintings(build, plan), ['Island']);
   const island = basic('Island', 'U');
-  const { staged, changes } = stageBasicLands(build, plan, [island]);
-  assert.deepEqual(changes.map(({ card, delta }) => [card.name, delta]), [['Forest', -6], ['Island', 10]]);
+  const staged = stageBasicLands(build, plan, [island]);
+  assert.deepEqual(staged.cards.at(-1), { ...entry(island, 10), tags: ['Land'], finish: 'regular' });
   assert.equal(basicLandContext(staged).landCount, 36);
   assert.equal(basicLandContext(build).landCount, 32);
   assert.deepEqual(staged.cards.slice(0, -1), [nonbasic, rainbow, dual, commander, mainSpell, entry(snow, 1), side, maybe]);
@@ -49,13 +49,12 @@ test('single-color basics preserve surviving printings, finishes and functions',
   const build = deck([original, foil], 'modern');
   const context = basicLandContext(build);
   assert.deepEqual(mix(basicLandPlan(context, 9)), { Forest: 9 });
-  assert.deepEqual(stageBasicLands(build, basicLandPlan(context, 9), []).changes, []);
+  assert.deepEqual(stageBasicLands(build, basicLandPlan(context, 9), []), build);
   const reduced = stageBasicLands(build, basicLandPlan(context, 6), []);
-  assert.deepEqual(reduced.staged.cards, [original, { ...foil, qty: 1 }]);
-  assert.deepEqual(reduced.changes.map(({ finish, delta }) => [finish, delta]), [['foil', -3]]);
+  assert.deepEqual(reduced.cards, [original, { ...foil, qty: 1 }]);
   const expanded = basicLandPlan(context, 12);
   assert.deepEqual(missingBasicPrintings(build, expanded), []);
-  assert.deepEqual(stageBasicLands(build, expanded, []).staged.cards, [{ ...original, qty: 8 }, foil]);
+  assert.deepEqual(stageBasicLands(build, expanded, []).cards, [{ ...original, qty: 8 }, foil]);
   assert.throws(() => basicLandPlan(context, 501), /500-copy limit/);
 });
 
@@ -64,13 +63,12 @@ test('colorless and incomplete decks verify printing legality before staging add
   const missingData = entry(card('Unknown card', { mana_cost: undefined, object: undefined }));
   const build = deck([leader, missingData]);
   const context = basicLandContext(build);
-  assert.equal(context.incomplete, true);
   const plan = basicLandPlan(context, 3);
   assert.deepEqual(mix(plan), { Wastes: 3 });
   const wastes = basic('Wastes', 'C');
   assert.throws(() => stageBasicLands(build, plan, [{ ...wastes, legalities: { commander: 'not_legal' } }]), /No verified Wastes/);
   assert.throws(() => stageBasicLands(build, plan, [{ ...wastes, name: 'Wastes of the Wild' }]), /No verified Wastes/);
-  assert.deepEqual(stageBasicLands(build, plan, [wastes]).staged.cards.at(-1), { ...entry(wastes, 3), tags: ['Land'], finish: 'regular' });
+  assert.deepEqual(stageBasicLands(build, plan, [wastes]).cards.at(-1), { ...entry(wastes, 3), tags: ['Land'], finish: 'regular' });
   assert.throws(() => basicLandPlan(basicLandContext(deck([missingData])), 3), /Designate a commander/);
   assert.throws(() => basicLandPlan(basicLandContext(deck([], 'modern')), 3), /Add cards/);
 });
