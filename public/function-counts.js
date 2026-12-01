@@ -13,9 +13,9 @@ export function createFunctionCounts(fetchCount) {
       const cached = cache.get(query);
       if (cached?.expires <= now) cache.delete(query);
       const count = cache.get(query)?.count;
-      for (const { node, selected } of labels) {
+      for (const node of labels) {
         let text = 'Checking matches…';
-        if (count !== undefined) text = `${count.toLocaleString()} ${count === 1 ? 'match' : 'matches'}${selected ? '' : ' if added'}`;
+        if (count !== undefined) text = `${count} ${count === 1 ? 'match' : 'matches'}`;
         else if (unavailable.has(query) || pausedUntil > now) text = 'Count unavailable';
         if (node.textContent !== text) node.textContent = text;
       }

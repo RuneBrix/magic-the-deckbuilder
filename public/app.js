@@ -395,11 +395,11 @@ function explorer() {
   <div id="search-output">${searchResults()}${broadeningTools()}</div></div>`;
 }
 function searchResults(){
-  if(!searched&&!loading&&!error)return '';
+  if(!searched&&!loading&&!error)return `<div id="results-area" class="search-idle" data-state="initial"><p>${icon('search',22)}<span>Add a query to view search results here</span></p></div>`;
   const noMatch=Boolean(error)&&error.startsWith('No cards');
   const status=loading?'Searching Scryfall…':error?(noMatch?'0 cards found':'Search failed'):total.toLocaleString()+(total===1?' card found':' cards found');
   const sortOptions = Object.entries(SEARCH_SORTS).map(([value, { label }]) => `<option value="${value}" ${order===value?'selected':''}>${label}</option>`).join('');
-  return `<section id="results-area" aria-labelledby="result-heading" data-state="${loading?'loading':error?(noMatch?'no-match':'error'):searched?'populated':'initial'}"><div class="results-heading"><div><h2 id="result-heading" tabindex="-1">Cards</h2><span id="result-count" role="status" aria-live="polite">${status}</span></div><div class="results-controls"><label>Sort results<select id="sort" aria-label="Sort cards">${sortOptions}</select></label></div></div>
+  return `<section id="results-area" aria-labelledby="result-heading" data-state="${loading?'loading':error?(noMatch?'no-match':'error'):'populated'}"><div class="results-heading"><div><h2 id="result-heading" tabindex="-1">Cards</h2><span id="result-count" role="status" aria-live="polite">${status}</span></div><div class="results-controls"><label>Sort results<select id="sort" aria-label="Sort cards">${sortOptions}</select></label></div></div>
   ${resultContext&&resultContext.query!==filters.query.trim()?`<p class="query-stale" role="status">These results are from the previous query.${filters.query.trim()?' Press Search to update them.':''}</p>`:''}
   ${error?`<div class="empty-state" role="alert"><h3>${noMatch?'No cards matched':'Search couldn’t finish'}</h3><p>${esc(error)}</p><div><button class="secondary" data-action="reset">Clear search and filters</button>${!noMatch?'<button class="primary" data-action="retry">Try again</button>':''}</div></div>`:loading&&!results.length?'<div class="loading-state" role="status"><p>Loading cards…</p></div>':`<div class="card-grid" aria-busy="${loading}">${results.slice(0,visibleLimit).map(cardTile).join('')}</div>`}
   ${(more||visibleLimit<results.length)&&!error?`<button class="load-more secondary" data-action="more" ${loading?'disabled':''}>${loading?'Loading…':'Load more cards'}</button>`:''}<footer>Card data and images by <a href="https://scryfall.com" target="_blank" rel="noreferrer">Scryfall</a>. Magic: The Gathering © Wizards of the Coast.</footer></section>`;
@@ -476,7 +476,7 @@ function refreshFunctionCounts() {
       continue;
     }
     if (!targets.has(query)) targets.set(query, []);
-    targets.get(query).push({ node, selected });
+    targets.get(query).push(node);
   }
   showFunctionCounts(targets);
 }

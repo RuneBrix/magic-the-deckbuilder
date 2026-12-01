@@ -384,13 +384,14 @@ test('deleting the tracked deck clears only that preference, and blocked prefere
 
 test('exploration separates initial/loading/no-match/error/results and ignores cleared pending searches',async()=>{
   const w=workspace();
-  assert.doesNotMatch(w.node('#app').innerHTML,/id="results-area"|id="broadening-tools"|Discover cards|search-starts/);
+  assert.match(w.node('#app').innerHTML,/data-state="initial"[^>]*>.*Add a query to view search results here/);
+  assert.doesNotMatch(w.node('#app').innerHTML,/id="broadening-tools"|Discover cards|search-starts/);
   let complete;
   w.context.fetch=()=>new Promise(resolve=>complete=resolve);
   const pending=vm.runInContext("filters=parseQuery('otag:ramp'); search()",w.context);
   assert.match(w.node('#app').innerHTML,/data-state="loading"/);
   vm.runInContext("setCondition('tags',{...filters,tags:[]},false)",w.context);
-  assert.equal(w.node('#search-output').innerHTML,'');
+  assert.match(w.node('#search-output').innerHTML,/data-state="initial"/);
   complete({ok:true,json:async()=>({data:[editorCard('Obsolete')],total_cards:1,has_more:false})});
   await pending;assert.equal(vm.runInContext('results.length',w.context),0);
   w.context.fetch=async()=>({ok:false,status:404,json:async()=>({error:'No cards'})});
@@ -433,7 +434,8 @@ test('top-navigation Explore starts fresh and invalidates a pending result page'
   assert.equal(vm.runInContext('tracker.id',w.context),'');
   assert.equal(vm.runInContext('results.length',w.context),0);
   assert.equal(vm.runInContext('broadening',w.context),null);
-  assert.doesNotMatch(w.node('#app').innerHTML,/id="results-area"|id="broadening-tools"|id="search-tools"[^>]*open/);
+  assert.match(w.node('#app').innerHTML,/id="results-area"[^>]*data-state="initial"/);
+  assert.doesNotMatch(w.node('#app').innerHTML,/id="broadening-tools"|id="search-tools"[^>]*open/);
   assert.equal(vm.runInContext('JSON.stringify(decks)',w.context),storedDecks);
   assert.deepEqual(w.writes.map(([key])=>key),['arcana.explorer.v1']);
 });

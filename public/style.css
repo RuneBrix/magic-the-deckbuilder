@@ -845,7 +845,10 @@ input::placeholder,textarea::placeholder{color:var(--muted);font-style:italic;fo
 .exploration-target .text-button{margin-left:0;min-height:40px}
 .explorer h1{font-size:32px}
 .results-heading h2{font-size:23px}
-.results-heading{padding-top:20px;border-top:1px solid var(--line);align-items:flex-start}
+.results-heading,.search-idle{border-top:1px solid var(--line)}
+.results-heading{padding-top:20px;align-items:flex-start}
+.search-idle{margin-top:22px;min-block-size:clamp(10rem,42svh,30rem);padding:24px 12px;color:var(--muted);text-align:center}
+.search-idle p{display:flex;align-items:center;justify-content:center;gap:8px;font-size:.9375rem}
 .results-heading>div:first-child{display:block}
 .results-heading #result-count{display:block;margin-top:6px;line-height:1.6}
 .results-controls{flex-direction:row}
