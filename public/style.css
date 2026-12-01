@@ -757,6 +757,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);font-style:italic;fo
 .function-suggestions li{margin:8px 0;overflow-wrap:anywhere}
 .function-suggestions:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .unlisted-function button{max-width:100%;overflow-wrap:anywhere;text-align:left}
+.unlisted-function .tag-card-count{display:block;margin-top:4px}
 .tag-browser-content{container-type:inline-size}
 #tag-options{--tag-columns:2;--tag-rows:5;--tag-tile-height:8.5rem}
 @media (pointer:fine){#tag-options{--tag-tile-height:7.75rem}}
@@ -844,7 +845,12 @@ input::placeholder,textarea::placeholder{color:var(--muted);font-style:italic;fo
 .exploration-target .text-button{margin-left:0;min-height:40px}
 .explorer h1{font-size:32px}
 .results-heading h2{font-size:23px}
-.results-heading{padding-top:20px;border-top:1px solid var(--line);align-items:flex-start}
+.results-heading,.search-idle{border-top:1px solid var(--line)}
+.results-heading{padding-top:20px;align-items:flex-start}
+.search-idle{display:grid;place-items:center;margin-top:22px;min-block-size:clamp(10rem,42svh,30rem);padding:24px 12px;color:color-mix(in srgb,var(--ink) 60%,var(--ground));text-align:center}
+:root[data-theme=dark] .search-idle{color:color-mix(in srgb,var(--ink) 46%,var(--ground))}
+.search-idle p{font-size:1.75rem;line-height:1.35;text-wrap:balance}
+.search-idle svg{margin-inline-end:10px}
 .results-heading>div:first-child{display:block}
 .results-heading #result-count{display:block;margin-top:6px;line-height:1.6}
 .results-controls{flex-direction:row}

@@ -1560,7 +1560,7 @@ test('Search cards navigation starts fresh and tracker guidance follows the sele
   await expect(raw).toBeFocused();
   await expect(raw).toHaveValue('');
   await expect(track).toHaveValue('');
-  await expect(page.locator('#search-output')).toBeEmpty();
+  await expect(page.locator('#results-area[data-state="initial"]')).toBeVisible();
   const hint = target.getByText('Browse freely. Choose a destination when adding a card.', { exact: true });
   await expect(track).toHaveAccessibleDescription(await hint.textContent());
   const selectorBox = await track.boundingBox();
@@ -1580,7 +1580,7 @@ test('Search cards sorts USD prices in both directions and labels unavailable qu
   const query = 't:artifact otag:ramp';
   await page.route('**/api/search?**', route => {
     const params = new URL(route.request().url()).searchParams;
-    expect(params.get('q')).toBe(query);
+    expect(params.get('q')).toBe(`game:paper ${query}`);
     const order = params.get('order');
     const dir = params.get('dir');
     const data = order === 'usd' && dir === 'asc' ? [priced[0], unknown, priced[1]] : [priced[1], unknown, priced[0]];
@@ -1608,7 +1608,7 @@ test('Search cards sorts USD prices in both directions and labels unavailable qu
 test('Search cards fills available width and keeps selected functions inside their disclosure', async ({ page }, testInfo) => {
   await page.route('**/api/search?**', route => route.fulfill({ json: { data: cards.slice(0, 12), total_cards: 12, has_more: false } }));
   await page.getByRole('button', { name: 'Search cards', exact: true }).click();
-  await expect(page.locator('#search-output')).toBeEmpty();
+  await expect(page.locator('#results-area[data-state="initial"]')).toBeVisible();
   await expect(page.getByText('Discover cards', { exact: true })).toHaveCount(0);
   await page.locator('#raw').fill('t:creature (otag:ramp OR otag:draw)');
   await page.locator('#search-form').getByRole('button', { name: 'Search', exact: true }).click();
@@ -1657,7 +1657,7 @@ test('Search cards fills available width and keeps selected functions inside the
     await page.screenshot({ path: testInfo.outputPath('explore-phone.png') });
   }
   await page.getByRole('button', { name: 'Clear search and filters', exact: true }).click();
-  await expect(page.locator('#search-output')).toBeEmpty();
+  await expect(page.locator('#results-area[data-state="initial"]')).toBeVisible();
 });
 
 test('function pages and related browsing preserve the search until a filter is applied', async ({ page }, testInfo) => {
@@ -1693,7 +1693,7 @@ test('function pages and related browsing preserve the search until a filter is 
   const pageNumber = page.locator('#tag-page-number');
   await lookup.fill('a');
   await expect(tiles).toHaveCount(10);
-  await expect(tiles.first()).toContainText(/\d+ directly tagged/);
+  await expect(tiles.first()).toContainText('3 matches');
   const phone = page.viewportSize().width < 600;
   const geometry = await tiles.evaluateAll(nodes => nodes.map(node => {
     const { x, y, width, height } = node.getBoundingClientRect();
@@ -1762,7 +1762,7 @@ test('function pages and related browsing preserve the search until a filter is 
   await expect.poll(() => examples.locator('img').evaluateAll(images => images.filter(img => img.naturalWidth > 0).length)).toBe(8);
   const rowPositions = await examples.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
   expect(new Set(rowPositions).size).toBe(phone ? 4 : 2);
-  await expect(dialog.getByText('12,345 paper cards matched this function.')).toBeVisible();
+  await expect(dialog.getByText('3 matches', { exact: true })).toBeVisible();
   await dialogFits(page);
   await dialog.screenshot({ path: testInfo.outputPath('function-overlay.png') });
   await dialog.getByRole('button', { name: 'Back', exact: true }).click();
@@ -2131,6 +2131,6 @@ test('scoped clearing and activated abilities preserve the editable query and fo
   await expect(raw).toHaveValue('(t:elf OR otag:ramp) o:/add/ usd<5');
   await page.getByRole('button',{name:'Clear search and filters',exact:true}).click();
   await expect(raw).toHaveValue('');
-  await expect(page.locator('#search-output')).toBeEmpty();
+  await expect(page.locator('#results-area[data-state="initial"]')).toBeVisible();
   await noPageOverflow(page);
 });

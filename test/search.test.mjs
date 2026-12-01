@@ -1,10 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseQuery, replaceCondition, conditionQuery, searchOptions } from '../public/search.js';
+import { parseQuery, replaceCondition, conditionQuery, searchOptions, effectiveSearchQuery } from '../public/search.js';
 import { queryFor, relaxSearch } from '../public/core.js';
 import { TYPE_CATALOG, KEYWORD_CATALOG } from '../public/filter-catalog.js';
 
 const edit=(query,family,changes)=>{const state=parseQuery(query);return replaceCondition(state,family,conditionQuery({...state,...changes},family));};
+
+test('function search defaults to paper without changing explicit games or Scryfall display options', () => {
+  assert.equal(effectiveSearchQuery('otag:ramp OR t:elf unique:prints'), 'game:paper otag:ramp OR game:paper t:elf unique:prints');
+  assert.equal(effectiveSearchQuery('t:elf (otag:ramp OR otag:draw) usd<5'), 'game:paper t:elf (otag:ramp OR otag:draw) usd<5');
+  assert.equal(effectiveSearchQuery('otag:ramp game:arena'), 'otag:ramp game:arena');
+  assert.equal(effectiveSearchQuery('o:"game:arena or draw" otag:ramp'), 'game:paper o:"game:arena or draw" otag:ramp');
+  assert.equal(effectiveSearchQuery('o:/otag:ramp/'), 'o:/otag:ramp/');
+  assert.equal(effectiveSearchQuery('otag:ramp unique:prints', { count: true }), null);
+});
 
 test('activated cost aid round-trips with Elf and functions and matches costs rather than effects',()=>{
   const make=(kind,mana='')=>edit('t:elf otag:ramp usd<5','activation',{activation:{kind,mana}});

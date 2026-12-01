@@ -51,6 +51,38 @@ test('price search forwards the chosen direction and page to Scryfall', async ()
   } finally { child.kill(); }
 });
 
+test('search counts share the first unique-card page and distinguish zero from unavailable', async () => {
+  const stub = `let calls = 0;
+    globalThis.fetch = async url => {
+      const {pathname, searchParams:p} = new URL(url);
+      if (pathname !== '/cards/search' || p.get('unique') !== 'cards' || p.get('page') !== '1') throw Error('Unexpected search');
+      calls++;
+      switch (p.get('q')) {
+        case 'otag:empty': return {ok:false,status:404,json:async()=>({details:'Your query did not match any cards.'})};
+        case 'otag:missing': return {ok:false,status:404,json:async()=>({details:'Endpoint unavailable.'})};
+        case 'otag:incomplete': return {ok:true,json:async()=>({data:[]})};
+        case 'otag:limited': return {ok:false,status:429,headers:new Headers({'retry-after':'90'})};
+        default: return {ok:true,json:async()=>({total_cards:123456,data:[{id:'one'}],has_more:true,calls})};
+      }
+    };
+    await import('./server.mjs');`;
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', stub], { cwd:new URL('../',import.meta.url), env:{...process.env,PORT:'0'}, stdio:['ignore','pipe','pipe'] });
+  try {
+    const [output] = await once(child.stdout, 'data', {signal:AbortSignal.timeout(5000)});
+    const base = 'http://127.0.0.1:' + output.toString().match(/localhost:(\d+)/)[1];
+    const query = '?' + new URLSearchParams({q:'game:paper (otag:ramp OR otag:draw)'});
+    const count = q => fetch(base + '/api/search-count?' + new URLSearchParams({q}));
+    assert.deepEqual(await (await fetch(base + '/api/search-count' + query)).json(), {total_cards:123456});
+    assert.equal((await (await fetch(base + '/api/search' + query)).json()).calls, 1);
+    assert.deepEqual(await (await count('otag:empty')).json(), {total_cards:0});
+    assert.equal((await count('otag:missing')).status, 404);
+    assert.equal((await count('otag:incomplete')).status, 502);
+    const limited = await count('otag:limited');
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get('retry-after'), '90');
+    assert.equal((await count('otag:other')).status, 429);
+  } finally { child.kill(); }
+});
 
 test('printing proxy fixes upstream identity/scope, supports pagination and shares the response cache',async()=>{
   const oracle='00000000-0000-0000-0000-000000000001';

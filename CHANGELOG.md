@@ -1,5 +1,10 @@
 # Changelog
 
+## Search cards function previews — 2026-12-01
+
+- Preview how many cards will match after adding a function in Find a function or Related. Counts use the current filters and matching mode. Function searches default to paper unless the query specifies a game (#283).
+- Before a search, the results area shows a prompt below the divider and leaves room to scroll Filters and functions up the screen.
+
 ## Buying set details — 2026-12-01
 
 - Select a booster set in Buying to see its matching deck cards and artwork from that set. Cards appear beside the results on wide screens and below them on narrow screens (#268).

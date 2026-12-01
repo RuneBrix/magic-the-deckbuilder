@@ -193,6 +193,24 @@ export function replaceCondition(state,family,clause) {
   const query=parts.map(p=>parts.length>1&&p.or?'('+p.text+')':p.text).join(' ');
   return parseQuery(query);
 }
+
+export function effectiveSearchQuery(query, { count = false } = {}) {
+  const tokens = tokenize(query);
+  if (count && tokens.some(({ text }) => /^unique:/i.test(text) && textValue(text.slice(7))?.toLowerCase() !== 'cards')) return null;
+  // An explicit game condition owns the scope, including mixed or negated conditions.
+  if (!tokens.some(({ text }) => /^[-!]?otag:/i.test(text)) || tokens.some(({ text }) => /^[-!]?game:/i.test(text))) return query;
+  // Scope each top-level OR branch without wrapping global Scryfall display options in a group.
+  let scoped = 'game:paper ', start = 0, depth = 0;
+  for (const { text, end } of tokens) {
+    if (text === '(') depth++;
+    else if (text === ')') depth--;
+    else if (!depth && text.toUpperCase() === 'OR') {
+      scoped += query.slice(start, end).trimStart() + ' game:paper ';
+      start = end;
+    }
+  }
+  return scoped + query.slice(start).trimStart();
+}
 const combine=(values,mode)=>values.length>1?'('+values.join(mode==='any'?' OR ':' ')+')':values[0]||'';
 function costClause({symbol,op,amount}) {
   const count=Number(amount);

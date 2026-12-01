@@ -52,6 +52,8 @@ export async function prepareApp(page) {
       data = [{code:'tst',name:'Smoke Test',icon_svg_uri:'https://svgs.scryfall.io/sets/tst.svg'}];
     } else if (url.pathname === '/api/search') {
       data = { data: cards.slice(0, 3), total_cards: 3, has_more: false };
+    } else if (url.pathname === '/api/search-count') {
+      data = { total_cards: 3 };
     } else {
       throw Error(`Unexpected API request: ${url.pathname}`);
     }

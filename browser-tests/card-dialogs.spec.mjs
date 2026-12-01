@@ -11,12 +11,13 @@ test('Scryfall tags preserves details on cancel and replaces only the search on 
   const untagged = cards[11];
   const legacy = { ...cards[12], oracle_id: undefined };
   const original = 't:creature otag:ramp';
+  const submitted = 'game:paper ' + original;
   const drafts = [];
   let finishPrintings;
   await page.route('**/api/search?**', async route => {
     const query = new URL(route.request().url()).searchParams.get('q');
     drafts.push(query);
-    const data = query === original ? [tagged, untagged, legacy] : [cards[13]];
+    const data = query === submitted ? [tagged, untagged, legacy] : [cards[13]];
     await route.fulfill({ json: { data, total_cards: data.length, has_more: false } });
   });
   await page.route('**/api/printings?**', async route => {
@@ -101,7 +102,7 @@ test('Scryfall tags preserves details on cancel and replaces only the search on 
   await expect(page.locator('#sort')).toHaveValue('edhrec');
   await expect(page.locator('#search-tools')).not.toHaveAttribute('open', '');
   await expect(page.locator('.card-tile')).toHaveCount(1);
-  expect(drafts).toEqual([original, original, expectedQuery]);
+  expect(drafts).toEqual([submitted, submitted, 'game:paper ' + expectedQuery]);
   expect(await page.evaluate(() => localStorage.getItem('arcana.workspace.v2'))).toBe(saved);
 });
 
@@ -120,7 +121,7 @@ test('Scryfall tags starts a clean canonical search from the deck', async ({ pag
   await page.locator('#detail-tags summary').click();
   await expect(page.locator('#detail-tags')).toContainText('Direct Oracle tags from the');
   const tag = page.getByRole('button', { name: 'Search cards tagged swap removal', exact: true });
-  const searched = page.waitForRequest(request => new URL(request.url()).searchParams.get('q') === 'otag:swap-removal');
+  const searched = page.waitForRequest(request => new URL(request.url()).searchParams.get('q') === 'game:paper otag:swap-removal');
   await tag.click();
   await searched;
   await expect(page.locator('#tag-search-confirmation')).toBeHidden();
