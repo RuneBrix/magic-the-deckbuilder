@@ -56,7 +56,7 @@ test('the shared search disclosure starts closed and preserves its state and act
   assert.doesNotMatch(html, /data-action="backup"|data-action="restore"/);
 });
 
-test('tag discovery pages through alias matches with snapshot counts and inline unlisted tags', () => {
+test('tag discovery pages through alias matches with projected counts and inline unlisted tags', () => {
   const w = workspace();
   vm.runInContext("tagSearch = 'blink'; filters=parseQuery('otag:unknown-arcana-tag'); render()", w.context);
   const html = w.node('#app').innerHTML;
@@ -64,7 +64,7 @@ test('tag discovery pages through alias matches with snapshot counts and inline 
   assert.match(html, /data-browse-tag="flicker"/);
   assert.doesNotMatch(html, /Directly tagged cards|starting points/);
   assert.doesNotMatch(html, /About function data/);
-  assert.match(html, /class="tag-card-count">1 directly tagged/);
+  assert.match(html, /data-function-count="flicker">Checking matches…/);
   assert.match(html, /outside this snapshot/);
   assert.match(html, /id="tag-match-count"[^>]*>[\d,.]+ matching tags?/);
   assert.match(html, /Matching all \(AND\)/);
@@ -92,7 +92,7 @@ test('tag discovery pages through alias matches with snapshot counts and inline 
 
 test('upstream no-match responses explain recovery and possible unsupported custom tags', async () => {
   const w = workspace();
-  w.context.fetch = async () => ({ ok: false, json: async () => ({ error: 'Your query didn’t match any cards. Adjust your search terms.' }) });
+  w.context.fetch = async () => ({ ok: false, status: 404, json: async () => ({ error: 'Your query didn’t match any cards. Adjust your search terms.' }) });
   await vm.runInContext("filters=parseQuery('otag:unknown-arcana-tag'); search()", w.context);
   assert.match(w.node('#app').innerHTML, /No cards matched these filters/);
   assert.match(w.node('#app').innerHTML, /custom tag may be unsupported/);
@@ -139,7 +139,7 @@ test('price pagination uses the completed result query and direction rather than
   w.context.fetch=async url=>{queries.push(Object.fromEntries(new URL(url,'http://localhost').searchParams));return {ok:true,json:async()=>({data:[],total_cards:300,has_more:true})};};
   await vm.runInContext("filters=parseQuery('otag:ramp'); order='usd-desc'; search()",w.context);
   await vm.runInContext("filters=parseQuery('otag:draw'); search(true)",w.context);
-  assert.deepEqual(queries,[1,2].map(page=>({q:'otag:ramp',page:String(page),order:'usd',dir:'desc'})));
+  assert.deepEqual(queries,[1,2].map(page=>({q:'game:paper otag:ramp',page:String(page),order:'usd',dir:'desc'})));
 });
 
 test('a late ascending price response cannot replace descending results', async () => {
@@ -393,7 +393,7 @@ test('exploration separates initial/loading/no-match/error/results and ignores c
   assert.equal(w.node('#search-output').innerHTML,'');
   complete({ok:true,json:async()=>({data:[editorCard('Obsolete')],total_cards:1,has_more:false})});
   await pending;assert.equal(vm.runInContext('results.length',w.context),0);
-  w.context.fetch=async()=>({ok:false,json:async()=>({error:'No cards'})});
+  w.context.fetch=async()=>({ok:false,status:404,json:async()=>({error:'No cards'})});
   await vm.runInContext("filters=parseQuery('impossible'); search()",w.context);
   assert.match(w.node('#app').innerHTML,/data-state="no-match"/);
   assert.doesNotMatch(w.node('#app').innerHTML,/Choose a starting point/);

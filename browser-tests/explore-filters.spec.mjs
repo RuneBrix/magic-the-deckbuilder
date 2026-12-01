@@ -7,6 +7,122 @@ test.beforeEach(async ({ page }) => {
   await page.getByRole('button', { name: 'Search cards', exact: true }).click();
 });
 
+test('function previews match submitted searches and stay aligned through loading', async ({ page, isMobile }, testInfo) => {
+  const ramp = [cards[0], cards[1], { ...cards[1], id: cards[20].id }];
+  const draw = [cards[1], cards[2], cards[3]];
+  const matches = new Map([
+    ['game:paper otag:ramp', ramp],
+    ['game:paper (otag:ramp otag:draw)', ramp.filter(card => draw.some(other => other.oracle_id === card.oracle_id))],
+    ['game:paper (otag:ramp OR otag:draw)', [...ramp, ...draw]],
+    ['game:paper t:elf usd<5 otag:ramp', [cards[0]]],
+    ['game:paper t:elf usd<5 otag:flicker', []],
+    ['game:paper otag:flicker', [cards[4]]],
+  ]);
+  let releaseRamp;
+  const waitForRamp = new Promise(resolve => { releaseRamp = resolve; });
+  const requests = [];
+  await page.route(/\/api\/search(?:-count)?\?/, async route => {
+    const url = new URL(route.request().url()), q = url.searchParams.get('q');
+    const count = url.pathname.endsWith('-count');
+    requests.push({ q, count });
+    if (count && q === 'game:paper otag:ramp') await waitForRamp;
+    const data = [...new Map((matches.get(q) ?? []).map(card => [card.oracle_id, card])).values()];
+    await route.fulfill({ json: count ? { total_cards: data.length } : { data, total_cards: data.length, has_more: false } });
+  });
+  const tools = page.locator('#search-tools-heading'), raw = page.locator('#raw');
+  const lookup = page.getByLabel('Find a function');
+  const candidate = slug => page.locator(`#tag-options [data-function-count="${slug}"]`);
+  const add = slug => page.getByRole('button', { name: `Add ${slug} filter`, exact: true });
+  const action = locator => isMobile ? locator.tap() : locator.press('Enter');
+  const results = page.locator('#result-count');
+  await page.locator('html').evaluate(node => { node.style.fontSize = '200%'; });
+  await action(tools);
+  await lookup.fill('ramp');
+  await expect(candidate('ramp')).toHaveText('Checking matches…');
+  if (!isMobile) await add('ramp').hover();
+  await add('ramp').focus();
+  const geometry = () => add('ramp').evaluate(node => {
+    const boxes = [node, node.closest('.tag-choice'), document.querySelector('#search-output')];
+    return boxes.map(element => {
+      const {x,y,width,height} = element.getBoundingClientRect();
+      return [x+scrollX,y+scrollY,width,height];
+    });
+  });
+  const before = await geometry();
+  releaseRamp();
+  await expect(candidate('ramp')).toHaveText('2 matches if added');
+  expect(await geometry()).toEqual(before);
+  await expect(add('ramp')).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  await expect(add('ramp')).toHaveAccessibleDescription('2 matches if added');
+  await page.locator('.tag-choice').filter({ has: page.locator('[data-function-count="ramp"]') }).screenshot({ path: testInfo.outputPath('function-preview.png') });
+  await action(add('ramp'));
+  await expect(results).toHaveText('2 cards found');
+
+  await lookup.fill('card draw');
+  await expect(candidate('draw')).toHaveText('1 match if added');
+  const related = page.getByRole('dialog', { name: 'Related functions' });
+  const trigger = page.getByRole('button', { name: 'Browse draw relationships', exact: true });
+  await action(trigger);
+  await expect(related.locator('[data-function-count="draw"]')).toHaveText('1 match if added');
+  await related.screenshot({ path: testInfo.outputPath('related-preview.png') });
+  await action(related.getByRole('button', { name: 'Add filter', exact: true }));
+  await expect(results).toHaveText('1 card found');
+  await expect(lookup).toBeFocused();
+
+  await action(page.getByRole('button', { name: 'Remove draw filter', exact: true }));
+  await page.getByLabel('Combine functions by').selectOption('any');
+  await expect(candidate('draw')).toHaveText('4 matches if added');
+  await action(add('draw'));
+  await expect(results).toHaveText('4 cards found');
+
+  await raw.fill('t:elf usd<5');
+  await lookup.fill('ramp');
+  await expect(candidate('ramp')).toHaveText('1 match if added');
+  await action(add('ramp'));
+  await expect(results).toHaveText('1 card found');
+  await raw.fill('t:elf usd<5');
+  await lookup.fill('blink');
+  await expect(candidate('flicker')).toHaveText('0 matches if added');
+  await action(add('flicker'));
+  await expect(results).toHaveText('0 cards found');
+  for (const q of [...matches.keys()].slice(0, 5)) {
+    expect(requests).toEqual(expect.arrayContaining([{q, count:true}, {q, count:false}]));
+  }
+});
+
+test('function previews ignore old requests and stop counting during cooldown', async ({ page }) => {
+  const calls = [];
+  let finishOld;
+  const hold = new Promise(resolve => { finishOld = resolve; });
+  await page.route('**/api/search-count?**', async route => {
+    const q = new URL(route.request().url()).searchParams.get('q');
+    calls.push(q);
+    if (q === 'game:paper otag:ramp') {
+      await hold;
+      await route.fulfill({ json: { total_cards: 987654 } });
+    } else await route.fulfill({ status: 429, json: { error: 'Cooldown', retryAfter: 90 } });
+  });
+  const lookup = page.getByLabel('Find a function');
+  const tools = page.locator('#search-tools-heading');
+  await tools.press('Enter');
+  await lookup.fill('ramp');
+  await expect.poll(() => calls).toEqual(['game:paper otag:ramp']);
+  await lookup.fill('blink');
+  await lookup.fill('card draw');
+  const draw = page.locator('#tag-options [data-function-count="draw"]');
+  await expect(draw).toHaveText('Checking matches…');
+  finishOld();
+  await expect(draw).toHaveText('Count unavailable');
+  await expect(lookup).toBeFocused();
+  await lookup.fill('blink');
+  await expect(page.locator('#tag-options [data-function-count="flicker"]')).toHaveText('Count unavailable');
+  await tools.press('Enter');
+  await tools.press('Enter');
+  await expect(page.locator('#tag-options [data-function-count="flicker"]')).toHaveText('Count unavailable');
+  expect(calls).toEqual(['game:paper otag:ramp', 'game:paper otag:draw']);
+});
+
 test('Explore keeps ten starter slots and a stable Selected functions area', async ({ page, isMobile }, testInfo) => {
   const raw = page.locator('#raw');
   const tools = page.locator('#search-tools-heading');
@@ -260,7 +376,7 @@ test('Explore ignores empty search submits and retains results until clear', asy
   await page.getByRole('button', { name: 'Clear search and filters' }).click();
   await search.click();
   await expect(page.locator('#results-area')).toHaveCount(0);
-  expect(queries).toEqual(['otag:ramp']);
+  expect(queries).toEqual(['game:paper otag:ramp']);
 });
 
 test('Explore pins the query within setup and leaves results and focused controls reachable', async ({ page }, testInfo) => {

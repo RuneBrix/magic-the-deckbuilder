@@ -1693,7 +1693,7 @@ test('function pages and related browsing preserve the search until a filter is 
   const pageNumber = page.locator('#tag-page-number');
   await lookup.fill('a');
   await expect(tiles).toHaveCount(10);
-  await expect(tiles.first()).toContainText(/\d+ directly tagged/);
+  await expect(tiles.first()).toContainText('3 matches if added');
   const phone = page.viewportSize().width < 600;
   const geometry = await tiles.evaluateAll(nodes => nodes.map(node => {
     const { x, y, width, height } = node.getBoundingClientRect();
@@ -1762,7 +1762,7 @@ test('function pages and related browsing preserve the search until a filter is 
   await expect.poll(() => examples.locator('img').evaluateAll(images => images.filter(img => img.naturalWidth > 0).length)).toBe(8);
   const rowPositions = await examples.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().y));
   expect(new Set(rowPositions).size).toBe(phone ? 4 : 2);
-  await expect(dialog.getByText('12,345 paper cards matched this function.')).toBeVisible();
+  await expect(dialog.getByText('3 matches if added')).toBeVisible();
   await dialogFits(page);
   await dialog.screenshot({ path: testInfo.outputPath('function-overlay.png') });
   await dialog.getByRole('button', { name: 'Back', exact: true }).click();

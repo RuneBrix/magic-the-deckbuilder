@@ -757,6 +757,7 @@ input::placeholder,textarea::placeholder{color:var(--muted);font-style:italic;fo
 .function-suggestions li{margin:8px 0;overflow-wrap:anywhere}
 .function-suggestions:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .unlisted-function button{max-width:100%;overflow-wrap:anywhere;text-align:left}
+.unlisted-function .tag-card-count{display:block;margin-top:4px}
 .tag-browser-content{container-type:inline-size}
 #tag-options{--tag-columns:2;--tag-rows:5;--tag-tile-height:8.5rem}
 @media (pointer:fine){#tag-options{--tag-tile-height:7.75rem}}

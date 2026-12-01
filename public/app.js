@@ -10,6 +10,8 @@ import { cheapestPrintings, refreshPriceQuotes, cheapestDeckPlan, priceIdentity 
 import { boosterDeck, buyingCards, buyingPanel, rankBoosterSets } from './booster-overlap.js';
 import { TYPE_CATALOG, KEYWORD_CATALOG } from './filter-catalog.js';
 import { comboDeck, staleComboData } from './core.js';
+import { effectiveSearchQuery } from './search.js';
+import { createFunctionCounts } from './function-counts.js';
 
 const $ = s => document.querySelector(s);
 const blankDeck = (name = 'Untitled deck', format = 'commander') => ({ id: crypto.randomUUID(), name, format, cards: [], updated: new Date().toISOString() });
@@ -78,6 +80,7 @@ const startingFunctionIds = [...new Set([
 ])];
 let tagPage = 1;
 let startingFunctionSlots = [];
+const showFunctionCounts = createFunctionCounts(async q => (await api('/api/search-count?' + new URLSearchParams({ q }))).total_cards);
 let broadeningOpen = false, broadening = null, resultContext = null;
 let editorOptions = { layout: 'visual-horizontal', group: 'type', search: '', order: 'name' };
 let selectionDeck = null;
@@ -215,6 +218,7 @@ function render() {
   const batchActions = $('#batch-actions');
   if (batchActions) stickyObserver?.observe(batchActions);
   bind();
+  refreshFunctionCounts();
   for (const id of openCombos) {
     const details = $(`#${id}`);
     if (details) details.open = true;
@@ -425,12 +429,13 @@ function unlistedFunctionOption(locked) {
   const value=tagSearch.trim(),slug=value.toLowerCase().replace(/\s+/g,'-');
   if(slug.length>80||!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug))return '<p class="hint">Use up to 80 letters, numbers, spaces or single hyphens for an unlisted function.</p>';
   if(filters.tags.includes(slug))return '<p class="hint">This unlisted function is already applied.</p>';
-  return `<div class="unlisted-function"><button type="button" class="secondary" data-tag="${esc(slug)}" ${locked?'disabled':''}>Add “${esc(value)}” as an unlisted function</button><p class="hint">Searches for this tag on Scryfall. It may be unsupported or return no cards.</p></div>`;
+  return `<div class="unlisted-function"><button type="button" class="secondary" data-tag="${esc(slug)}" aria-describedby="function-count-${esc(slug)}" ${locked?'disabled':''}>Add “${esc(value)}” as an unlisted function</button>${functionCountLabel(slug)}<p class="hint">This tag may be unsupported or return no cards.</p></div>`;
 }
 function refreshTagOptions() {
   const { available, hasCatalogMatches } = tagMatches();
   $('#tag-match-count').textContent = tagMatchCount(available);
   $('#tag-options').innerHTML = tagOptions(available, hasCatalogMatches);
+  refreshFunctionCounts();
 }
 function refreshFunctionFilters() {
   $('#selected-functions').innerHTML = selectedFunctions();
@@ -451,14 +456,38 @@ function toggleFunction(id) {
 function tagCardCount(tag) {
   return Number.isSafeInteger(tag.cardCount) && tag.cardCount>=0 ? `${tag.cardCount.toLocaleString()} directly tagged` : 'Count unavailable';
 }
+function functionCountLabel(id, inDialog = false) {
+  const element = inDialog ? 'p' : 'span';
+  return `<${element} id="${inDialog?'related-function-count':`function-count-${esc(id)}`}" class="tag-card-count" data-function-count="${esc(id)}"${inDialog?' role="status"':''}>${filters.locked.includes('tags')?'Count unavailable':'Checking matches…'}</${element}>`;
+}
+function refreshFunctionCounts() {
+  const targets = new Map(), related = $('#related-dialog');
+  const scope = related.open ? related : view === 'explore' && $('#search-tools')?.open ? $('#tag-options') : null;
+  for (const node of scope?.querySelectorAll('[data-function-count]') ?? []) {
+    if (filters.locked.includes('tags')) {
+      node.textContent = 'Count unavailable';
+      continue;
+    }
+    const id = node.dataset.functionCount, selected = Boolean(selectedTag(id));
+    const projected = selected ? filters : replaceCondition(filters, 'tags', conditionQuery(toggleFunction(id), 'tags'));
+    const query = projected.error ? null : effectiveSearchQuery(projected.query.trim(), { count: true });
+    if (!query) {
+      node.textContent = 'Count unavailable';
+      continue;
+    }
+    if (!targets.has(query)) targets.set(query, []);
+    targets.get(query).push({ node, selected });
+  }
+  showFunctionCounts(targets);
+}
 function tagOptions(matches, hasCatalogMatches) {
   const pages=Math.max(1,Math.ceil(matches.length/TAG_PAGE_SIZE));
   tagPage=Math.min(tagPage,pages);
   const start=(tagPage-1)*TAG_PAGE_SIZE,shown=matches.slice(start,start+TAG_PAGE_SIZE);
   const locked=filters.locked.includes('tags');
   return `<div class="tag-results">${locked?'<p class="hint">Edit complex function expressions in the query above.</p>':''}
-    ${shown.length?`<ul class="tag-options">${shown.map(tag=>`<li class="tag-choice"><strong title="${esc(tagName(tag.id))}">${esc(tagName(tag.id))}</strong><span class="tag-card-count">${tagCardCount(tag)}</span>
-        <div class="tag-choice-actions"><button class="primary" data-tag="${esc(tag.id)}" aria-label="Add ${esc(tag.id)} filter" ${locked?'disabled':''}>Add</button>
+    ${shown.length?`<ul class="tag-options">${shown.map(tag=>`<li class="tag-choice"><strong title="${esc(tagName(tag.id))}">${esc(tagName(tag.id))}</strong>${functionCountLabel(tag.id)}
+        <div class="tag-choice-actions"><button class="primary" data-tag="${esc(tag.id)}" aria-label="Add ${esc(tag.id)} filter" aria-describedby="function-count-${esc(tag.id)}" ${locked?'disabled':''}>Add</button>
         <button class="text-button tag-browse" data-browse-tag="${esc(tag.id)}" aria-label="Browse ${esc(tag.id)} relationships">Related ${icon('arrow',14)}</button></div></li>`).join('')}</ul>`
       : hasCatalogMatches ? '<p class="hint">All matching functions are selected.</p>' : unlistedFunctionOption(locked)}
     </div><div class="tag-pagination-slot">${pages>1?`
@@ -504,11 +533,9 @@ function browseFunctions(id) {
     timer=setTimeout(async()=>{
       const isCurrent=()=>!signal.aborted && dialog.open && overlay.isConnected;
       try {
-        const {data,total_cards:matched}=await api('/api/search?'+new URLSearchParams({q:'game:paper otag:'+tag,order:'edhrec'}),{signal});
+        const {data}=await api('/api/search?'+new URLSearchParams({q:effectiveSearchQuery('otag:'+tag),page:1,order:'edhrec'}),{signal});
         if (!isCurrent()) return;
-        if (matched===0) status.textContent='No paper cards matched this function.';
-        else if (Number.isSafeInteger(matched) && matched>0) status.textContent=`${matched.toLocaleString()} paper ${matched===1?'card':'cards'} matched this function.`;
-        else status.textContent='Paper search count unavailable.';
+        status.textContent=data.length?'':'No paper cards matched this function.';
         exampleCards=data.slice(0,8);
         examples.innerHTML=exampleCards.length?`<ul class="tag-example-grid">${exampleCards.map((card,i)=>{
           const image=safeUrl(imageFor(card),true)||safeUrl(card.image_uris?.small||card.card_faces?.[0]?.image_uris?.small,true);
@@ -516,7 +543,7 @@ function browseFunctions(id) {
         }).join('')}</ul>`:'';
       } catch (error) {
         if (!isCurrent()) return;
-        const empty=error.status===404&&/no cards|0 cards|didn.t match any cards/i.test(error.message);
+        const empty=noCardsFound(error);
         status.textContent=empty?'No paper cards matched this function.':'Example cards are unavailable.';
         if (!empty) examples.innerHTML='<button class="secondary" data-tag-retry>Try again</button>';
       }
@@ -527,14 +554,15 @@ function browseFunctions(id) {
     heading.textContent=tagName(tag.id);
     back.disabled=index===0;
     forward.disabled=index===history.length-1;
-    $('#tag-relationships').innerHTML=`<p class="tag-snapshot-count">${tagCardCount(tag)} in the ${esc(TAG_CATALOG.updated.slice(0,10))} snapshot.</p>
+    $('#tag-relationships').innerHTML=`${functionCountLabel(tag.id, true)}<p class="tag-snapshot-count">${tagCardCount(tag)} in the ${esc(TAG_CATALOG.updated.slice(0,10))} snapshot.</p>
       <div class="tag-relations"><div><h4>Broader functions</h4>${tag.parents.length?`<ul>${tag.parents.map(parent=>`<li><button class="text-button" data-tag-navigate="${esc(parent)}">${esc(tagName(parent))}</button></li>`).join('')}</ul>`:'<p class="hint">None recorded.</p>'}</div>
       <label>Narrower functions<select id="tag-child" ${tag.children.length?'':'disabled'}><option value="">${tag.children.length?'Choose a narrower function':'None recorded'}</option>${tag.children.map(child=>`<option value="${esc(child)}">${esc(tagName(child))}</option>`).join('')}</select></label></div>
       ${tag.aliases.length?`<p>Aliases: ${esc(tag.aliases.join(', '))}</p>`:''}
-      <div class="tag-discovery-actions"><button class="primary" id="tag-apply" ${filters.locked.includes('tags')?'disabled':''}>${tagFilterAction(tag.id)} filter</button>
+      <div class="tag-discovery-actions"><button class="primary" id="tag-apply" ${selectedTag(tag.id)?'':'aria-describedby="related-function-count"'} ${filters.locked.includes('tags')?'disabled':''}>${tagFilterAction(tag.id)} filter</button>
       <a href="https://tagger.scryfall.com/tags/card/${encodeURIComponent(tag.id)}" target="_blank" rel="noreferrer">View on Tagger</a></div>
       ${filters.locked.includes('tags')?'<p class="hint">Edit complex function expressions in the Scryfall query.</p>':''}`;
     loadExamples(tag.id);
+    refreshFunctionCounts();
     dialog.scrollTop=0;
     heading.focus({preventScroll:true});
   }
@@ -561,6 +589,7 @@ function browseFunctions(id) {
   dialog.onclose=()=>{
     if(dialog.open)return;
     cancelExamples();
+    refreshFunctionCounts();
     (document.querySelector(`[data-browse-tag="${id}"]`) || $('#tag-search'))?.focus();
   };
   showTag();
@@ -2622,7 +2651,7 @@ function bind() {
     }catch(error){toast(error.message);}
     render();$('#deck-currency')?.focus();
   });
-  $('#search-tools')?.addEventListener('toggle',e=>{if(e.target.isConnected){searchToolsOpen=e.target.open;refreshPanelSummaries();}});
+  $('#search-tools')?.addEventListener('toggle',e=>{if(e.target.isConnected){searchToolsOpen=e.target.open;refreshPanelSummaries();refreshFunctionCounts();}});
   $('#search-form')?.addEventListener('submit',e=>{e.preventDefault();readFilters();return search(false,false,true);});
   $('#raw')?.addEventListener('input',e=>{filters=parseQuery(e.target.value);colorTarget='';++requestId;loading=false;error='';broadening=null;refreshSearchTools();});
   $('#tag-search')?.addEventListener('input',e=>{tagSearch=e.target.value;tagPage=1;if(!tagSearch.trim())startingFunctionSlots=[];refreshTagOptions();});
@@ -2824,7 +2853,7 @@ $('#app').addEventListener('click',async e=>{
   if(action==='help')showDialog(`<h2>A little guide to Arcana</h2><p>Welcome to Arcana, a place to turn card ideas into decks and keep track of the cards you own.</p><p>Start in <strong>My decks</strong>: create a deck or import a decklist, then add cards and arrange them by type or function. Statistics and Checks help you review your build.</p><p>Use <strong>Search cards</strong> to find your next card by name, rules text or function. Open a card for a closer look, choose a printing and add it to your deck.</p><p>In <strong>Collection</strong>, record the copies you own or upload a card list. A deck’s Ownership &amp; costs shows what you have and what is missing.</p><p>Make Arcana your own in <strong>Settings</strong>. Save a workspace copy there to keep your decks and collection together or take them to another device.</p>`);
 });
 async function api(url, options) { const r=await fetch(url,options);const data=await r.json();if(!r.ok)throw Object.assign(new Error(data.error || 'Request failed.'),{status:r.status,retryAfter:data.retryAfter});return data; }
-const noCardsFound=error=>error.status===404&&/no cards|0 cards|didn.t match any cards/i.test(error.message);
+const noCardsFound=error=>error.status===404&&/no cards|0 cards|(?:didn.t|did not) match any cards/i.test(error.message);
 // Input blur may happen while the next row is receiving focus. Keep that form in place
 // during its search, including when the response arrives after the next keystroke.
 function renderSearchState(keepForm=false){
@@ -2835,6 +2864,7 @@ function renderSearchState(keepForm=false){
     render();return;
   }
   $('#raw').value=filters.query;refreshQueryNotes();refreshPanelSummaries();
+  refreshFunctionCounts();
   refreshSearchOutput();
 }
 async function search(append=false,keepBroadening=false,keepForm=false,query=filters.query.trim()) {
@@ -2844,8 +2874,8 @@ async function search(append=false,keepBroadening=false,keepForm=false,query=fil
   if(append && visibleLimit < results.length){visibleLimit+=24;renderSearchState(keepForm);return;}
   const context=append&&resultContext ? resultContext : {query,order};
   const id=++requestId;loading=true;error='';if(!append){page=1;results=[];visibleLimit=24;}else{visibleLimit+=24;}const requestedPage=append?page+1:1;renderSearchState(keepForm);
-  try {const data=await api('/api/search?'+new URLSearchParams({q:context.query,page:requestedPage,...SEARCH_SORTS[context.order].params}));if(id!==requestId)return;results=append?[...results,...data.data]:data.data;resultContext=context;total=data.total_cards;more=data.has_more;page=requestedPage;}
-  catch(e){if(id!==requestId)return;error=/0 cards|No cards|didn.t match any cards/i.test(e.message)?'No cards matched these filters. A custom tag may be unsupported. Remove a tag, switch to Match any, or broaden your Oracle text.':e.message;more=false;}
+  try {const data=await api('/api/search?'+new URLSearchParams({q:effectiveSearchQuery(context.query),page:requestedPage,...SEARCH_SORTS[context.order].params}));if(id!==requestId)return;results=append?[...results,...data.data]:data.data;resultContext=context;total=data.total_cards;more=data.has_more;page=requestedPage;}
+  catch(e){if(id!==requestId)return;error=noCardsFound(e)?'No cards matched these filters. A custom tag may be unsupported. Remove a tag, switch to Match any, or broaden your Oracle text.':e.message;more=false;}
   finally{if(id===requestId){loading=false;searched=true;renderSearchState(keepForm);}}
 }
 function findCard(id) {return results.find(c=>c.id===id)||current()?.cards.find(e=>e.card.id===id)?.card;}

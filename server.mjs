@@ -66,7 +66,7 @@ export const server = createServer(async (req, res) => {
     if (url.pathname.startsWith('/api/')) {
       res.setHeader('Content-Type', 'application/json');
       let data;
-      if (url.pathname === '/api/search' && req.method === 'GET') {
+      if (['/api/search', '/api/search-count'].includes(url.pathname) && req.method === 'GET') {
         const q = url.searchParams.get('q')?.trim();
         const page = Number(url.searchParams.get('page') || 1);
         const order = url.searchParams.get('order') || 'edhrec';
@@ -74,7 +74,19 @@ export const server = createServer(async (req, res) => {
         if (!q || q.length > 1500 || !Number.isInteger(page) || page < 1 || page > 1000 || !['name', 'cmc', 'edhrec', 'usd'].includes(order) || (dir !== null && dir !== 'asc' && dir !== 'desc')) throw Object.assign(new Error('Invalid search parameters.'), { status: 400 });
         const params = new URLSearchParams({ q, page, order, unique: 'cards' });
         if (dir !== null) params.set('dir', dir);
-        data = await scryfall('/cards/search?' + params);
+        if (url.pathname === '/api/search-count') {
+          params.set('page', '1');
+          try {
+            const result = await scryfall('/cards/search?' + params);
+            if (!Number.isSafeInteger(result?.total_cards) || result.total_cards < 0) {
+              throw Error('Scryfall did not return a search count.');
+            }
+            data = { total_cards: result.total_cards };
+          } catch (error) {
+            if (error.status !== 404 || !/no cards|0 cards|(?:didn.t|did not) match any cards/i.test(error.message)) throw error;
+            data = { total_cards: 0 };
+          }
+        } else data = await scryfall('/cards/search?' + params);
       } else if (url.pathname === '/api/printing-scan' && req.method === 'GET') {
         data = await scanPrintings(url.searchParams);
       } else if (url.pathname === '/api/booster-sets' && req.method === 'GET') {
