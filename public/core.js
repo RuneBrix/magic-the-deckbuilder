@@ -370,7 +370,7 @@ export function deckEntries(deck, { type = '', role = '', search = '', order = '
 }
 const coloredMana = /^[WUBRG]$/;
 
-function summarizeColorIdentity(entries) {
+export function summarizeColorIdentity(entries) {
   const known = new Set();
   let incomplete = false;
   for (const { card } of entries) {
@@ -501,9 +501,12 @@ export function stats(deck, { detailed = false } = {}) {
 
 const manaDistribution = (colors = [...'WUBRG']) => ({ colors: Object.fromEntries(colors.map(color => [color, 0])), unavailable: 0 });
 
+export function cardManaCosts(card) {
+  return typeof card.mana_cost === 'string' ? [card.mana_cost] : card.card_faces?.map(face => face.mana_cost) ?? [];
+}
+
 function countMana(card, qty, costs, sources) {
-  const faceCosts = card.card_faces?.map(face => face.mana_cost) ?? [];
-  const manaCosts = typeof card.mana_cost === 'string' ? [card.mana_cost] : faceCosts;
+  const manaCosts = cardManaCosts(card);
   if (!manaCosts.length || manaCosts.some(cost => typeof cost !== 'string')) costs.unavailable += qty;
   for (const cost of manaCosts.filter(value => typeof value === 'string')) {
     for (const [, symbol] of cost.matchAll(/\{([^{}]+)\}/g)) {

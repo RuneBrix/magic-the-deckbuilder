@@ -1,5 +1,9 @@
 # Changelog
 
+## Basic-land optimizer — 2026-12-01
+
+- Set a Main deck land target in Statistics, preview how many copies of each basic land to add or remove, and apply the reviewed mix. The proposal accounts for existing mana production and keeps special basics in place (#281).
+
 ## Search cards function previews — 2026-12-01
 
 - Preview how many cards will match after adding a function in Find a function or Related. Counts use the current filters and matching mode. Function searches default to paper unless the query specifies a game (#283).

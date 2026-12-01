@@ -12,6 +12,7 @@ import { TYPE_CATALOG, KEYWORD_CATALOG } from './filter-catalog.js';
 import { comboDeck, staleComboData } from './core.js';
 import { effectiveSearchQuery } from './search.js';
 import { createFunctionCounts } from './function-counts.js';
+import { basicLandContext, basicLandPlan, missingBasicPrintings, stageBasicLands } from './basic-lands.js';
 
 const $ = s => document.querySelector(s);
 const blankDeck = (name = 'Untitled deck', format = 'commander') => ({ id: crypto.randomUUID(), name, format, cards: [], updated: new Date().toISOString() });
@@ -39,10 +40,11 @@ systemTheme.addEventListener('change',()=>{applyTheme();if(view==='settings')syn
 applyTheme();
 let storageError = '';
 let requestedExportSnapshot=null, requestedExportAt='', downloadError='';
-let decks, collection=[];
+const storedWorkspaceValue = () => localStorage.getItem('arcana.workspace.v2') || localStorage.getItem('arcana.decks.v1');
+let decks, collection=[], knownStoredWorkspace;
 try {
-  const savedWorkspace=localStorage.getItem('arcana.workspace.v2'),savedDecks=localStorage.getItem('arcana.decks.v1');
-  const saved=savedWorkspace||savedDecks,parsed=saved?readStoredWorkspace(saved):{decks:[],collection:null};
+  knownStoredWorkspace = storedWorkspaceValue();
+  const parsed=knownStoredWorkspace?readStoredWorkspace(knownStoredWorkspace):{decks:[],collection:null};
   decks=parsed.decks;collection=parsed.collection||[];
 }
 catch { decks = []; collection=[];storageError = 'Saved workspace could not be read. Restore a JSON backup before making changes.'; }
@@ -111,11 +113,13 @@ const cardKey = c => c.oracle_id || c.id;
 function writeStoredWorkspace(json) {
   try {
     localStorage.setItem('arcana.workspace.v2', json);
+    knownStoredWorkspace = json;
   } catch (error) {
     if (error.name !== 'QuotaExceededError') throw error;
     const compact = compactStoredWorkspace(json);
     if (compact === json) throw error;
     localStorage.setItem('arcana.workspace.v2', compact);
+    knownStoredWorkspace = compact;
   }
 }
 function save() {
@@ -2817,6 +2821,7 @@ $('#app').addEventListener('click',async e=>{
     return;
   }
   const action=button.dataset.action;
+  if(action==='optimize-basic-lands' && view==='deck' && deckTab==='stats' && current()){optimizeBasicLands(current());return;}
   if(action==='bracket-guidance'){e.preventDefault();deckTab='checks';render();const section=$('#bracket-discussion');section?.scrollIntoView({block:'start'});section?.focus({preventScroll:true});return;}
   if(action==='retry-combos'){
     const d=current();
@@ -2900,6 +2905,100 @@ function showDialog(html,dialog=$('#dialog')) {
   if(!dialog.open)dialog.showModal();
   else dialog.querySelector('.dialog-close').focus();
   dialog.querySelector('.dialog-close').onclick=()=>dialog.close();
+}
+function optimizeBasicLands(deck) {
+  const context = basicLandContext(deck);
+  const { landCount, nonbasic, protectedBasics, basics, incomplete } = context;
+  const before = JSON.stringify(deck);
+  const saved = knownStoredWorkspace;
+  showDialog(`<h2>Optimize basic lands</h2><p class="basic-land-scope">${esc(deck.name)} · Main deck</p>
+    <div class="stat-pair"><span>Current lands</span><b>${landCount}</b></div>
+    <div class="stat-pair"><span>Nonbasic lands</span><b>${nonbasic}</b></div>
+    <form id="basic-land-form">
+      <label>Target total lands<input id="basic-land-target" type="number" min="0" step="1" required value="${landCount}"></label>
+      <div id="basic-land-slots" class="stat-pair"><span>Basic-land slots</span><b>${landCount - nonbasic}</b></div>
+      ${protectedBasics ? `<p>Kept special basics use ${protectedBasics} ${protectedBasics === 1 ? 'slot' : 'slots'}.</p>` : ''}
+      <div><button type="submit" class="secondary">Preview changes</button></div>
+    </form>
+    <div id="basic-land-mix" role="region" aria-label="Basic-land quantities" tabindex="-1"></div>
+    ${incomplete ? '<p>Some mana or color identity data is missing. The preview uses recorded data.</p>' : ''}
+    <p id="basic-land-status" role="status"></p><p id="basic-land-error" role="alert"></p>
+    <div class="settings-actions"><button class="secondary" id="basic-land-cancel">Cancel</button><button class="primary" id="basic-land-apply" disabled>Apply changes</button></div>`);
+
+  const dialog = $('#dialog'), form = $('#basic-land-form'), target = $('#basic-land-target');
+  const table = $('#basic-land-mix'), status = $('#basic-land-status'), error = $('#basic-land-error'), apply = $('#basic-land-apply');
+  let revision = 0, pending, review;
+  const isOpen = () => dialog.open && form.isConnected;
+  const checkCurrent = () => {
+    if (view !== 'deck' || deckTab !== 'stats' || current() !== deck || JSON.stringify(deck) !== before) {
+      throw Error('The deck changed. Close this dialog and preview the current deck again.');
+    }
+    if (storedWorkspaceValue() !== saved) throw Error('The saved workspace changed. Reload Arcana and review the deck again.');
+  };
+  function showMix(rows) {
+    const values = rows ? new Map(rows.filter(row => row.current || row.proposed).map(row => [row.name, row])) : new Map();
+    for (const [name, qty] of basics) if (!values.has(name)) values.set(name, { current: qty, proposed: qty, delta: 0 });
+    table.innerHTML = values.size ? `<table class="basic-land-table"><thead><tr><th scope="col">Basic land</th>${rows ? '<th scope="col" aria-label="Current quantity">From</th><th scope="col" aria-label="Proposed quantity">To</th><th scope="col" aria-label="Copies to add or remove">+/−</th>' : '<th scope="col">Current</th>'}</tr></thead>
+      <tbody>${[...values].map(([name, row]) => `<tr><th scope="row">${esc(name)}</th><td>${row.current}</td>${rows ? `<td>${row.proposed}</td><td>${row.delta > 0 ? '+' : ''}${row.delta || '—'}</td>` : ''}</tr>`).join('')}</tbody></table>` : '<p>No basic lands in the Main deck.</p>';
+  }
+  showMix();
+  dialog.onclose = () => $('#optimize-basic-lands')?.focus({ preventScroll: true });
+  $('#basic-land-cancel').onclick = () => closeDialog();
+  target.oninput = () => {
+    revision++;
+    review = null;
+    apply.disabled = true;
+    status.textContent = error.textContent = '';
+    $('#basic-land-slots b').textContent = Number.isSafeInteger(target.valueAsNumber) && target.valueAsNumber >= nonbasic ? target.valueAsNumber - nonbasic : '—';
+    showMix();
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (pending === revision) return;
+    const request = pending = ++revision;
+    const isCurrent = () => isOpen() && request === revision;
+    review = null;
+    apply.disabled = true;
+    status.textContent = error.textContent = '';
+    showMix();
+    try {
+      checkCurrent();
+      const rows = basicLandPlan(context, target.valueAsNumber);
+      const names = missingBasicPrintings(deck, rows);
+      if (names.length) status.textContent = 'Looking up basic-land printings…';
+      const printings = names.length ? (await fetchCollection(names, 'names', isCurrent)).cards : [];
+      if (!isCurrent()) return;
+      checkCurrent();
+      review = stageBasicLands(deck, rows, printings);
+      showMix(rows);
+      if (review.changes.length) {
+        const finishes = { regular: 'Nonfoil', foil: 'Foil', etched: 'Etched' };
+        table.insertAdjacentHTML('beforeend', `<details><summary>Review printing changes</summary><ul class="batch-review">${review.changes.map(({ card, finish, delta }) => `<li>${delta > 0 ? '+' : ''}${delta} ${esc(card.name)}<small>${esc(printingLabel(card))}${finish ? ` · ${finishes[finish]}` : ''}</small></li>`).join('')}</ul></details>`);
+        apply.disabled = false;
+        status.textContent = 'Preview ready.';
+        table.focus();
+      } else {
+        status.textContent = 'The current basic-land mix already matches this proposal.';
+      }
+    } catch (problem) {
+      if (isCurrent()) { status.textContent = ''; error.textContent = problem.message; }
+    } finally {
+      if (pending === request) pending = undefined;
+    }
+  };
+  apply.onclick = () => {
+    if (!review?.changes.length || !isOpen()) return;
+    try {
+      checkCurrent();
+      commitDeckSnapshot(deck, review.staged);
+      review = null;
+      closeDialog();
+      render();
+      $('#optimize-basic-lands')?.focus({ preventScroll: true });
+      toast('Basic-land changes saved.');
+    } catch (problem) { error.textContent = problem.message; }
+  };
+  target.focus();
 }
 function onBackdrop(e) {
   if(e.target!==e.currentTarget)return false;
