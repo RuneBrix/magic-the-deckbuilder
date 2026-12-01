@@ -1580,7 +1580,7 @@ test('Search cards sorts USD prices in both directions and labels unavailable qu
   const query = 't:artifact otag:ramp';
   await page.route('**/api/search?**', route => {
     const params = new URL(route.request().url()).searchParams;
-    expect(params.get('q')).toBe(query);
+    expect(params.get('q')).toBe(`game:paper ${query}`);
     const order = params.get('order');
     const dir = params.get('dir');
     const data = order === 'usd' && dir === 'asc' ? [priced[0], unknown, priced[1]] : [priced[1], unknown, priced[0]];
