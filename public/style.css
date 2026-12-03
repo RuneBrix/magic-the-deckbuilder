@@ -1311,6 +1311,18 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 .buying-cards img,.buying-no-art{display:block;width:100%;height:auto;aspect-ratio:488/680;border-radius:8px;margin-bottom:5px}
 .buying-cards img{object-fit:contain}
 .buying-no-art{display:grid;place-items:center;padding:8px;text-align:center;background:var(--soft);color:var(--muted)}
+.recommendations{max-width:58rem}
+.recommendations h2{overflow-wrap:anywhere}
+#recommendation-choose{min-height:44px;margin-bottom:12px}
+.recommendations-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,7.5rem),1fr))}
+.recommendations-filters>label,.recommendations-filters>label:first-child{min-width:0}
+.recommendations-filters select{width:100%;min-height:44px}
+.recommendations-table{width:100%;border-collapse:collapse;font-size:.875rem}
+.recommendations-table :is(th,td){padding:10px clamp(4px,1.4vw,16px);border-bottom:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.recommendations-table thead th{background:var(--surface);color:var(--muted)}
+.recommendations-table :is(th,td):not(:nth-child(2)){text-align:right;font-variant-numeric:tabular-nums}
+.recommendations-table th:nth-child(2){text-align:left;width:40%}
+.recommendations-table small{display:block;color:var(--muted)}
 @media(min-width:761px){.buying-sets{position:sticky;top:calc(var(--nav-height) + 12px)}}
 @media(max-width:760px){.buying-results{grid-template-columns:1fr}.buying-sets{max-height:36dvh}}
 .planning-actions{display:flex;flex-wrap:wrap;gap:8px}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Deck Recommendations — 2026-12-03
+
+- Load a Commander snapshot in Deck Recommendations and filter ranked card usage by bracket, budget, theme and card type. Availability, missing prices and snapshot age are shown in the tab (#280).
+
 ## Search cards function previews — 2026-12-01
 
 - Preview how many cards will match after adding a function in Find a function or Related. Counts use the current filters and matching mode. Function searches default to paper unless the query specifies a game (#283).
