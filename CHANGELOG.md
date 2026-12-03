@@ -4,6 +4,11 @@
 
 - Load a Commander snapshot in Deck Recommendations and filter ranked card usage by bracket, budget, theme and card type. Availability, missing prices and snapshot age are shown in the tab (#280).
 
+## Basic-land optimizer — 2026-12-01
+
+- Set a Main deck land target in Statistics, preview how many copies of each basic land to add or remove, and apply the reviewed mix. The proposal accounts for existing mana production and keeps special basics in place (#281).
+- The optimizer uses one Preview and Apply button, keeps existing land rows in order and shows additions in green and removals in red.
+
 ## Search cards function previews — 2026-12-01
 
 - Preview how many cards will match after adding a function in Find a function or Related. Counts use the current filters and matching mode. Function searches default to paper unless the query specifies a game (#283).

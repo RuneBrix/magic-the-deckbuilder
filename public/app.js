@@ -13,6 +13,7 @@ import { TYPE_CATALOG, KEYWORD_CATALOG } from './filter-catalog.js';
 import { comboDeck, staleComboData } from './core.js';
 import { effectiveSearchQuery } from './search.js';
 import { createFunctionCounts } from './function-counts.js';
+import { basicLandContext, basicLandPlan, missingBasicPrintings, stageBasicLands } from './basic-lands.js';
 
 const $ = s => document.querySelector(s);
 const blankDeck = (name = 'Untitled deck', format = 'commander') => ({ id: crypto.randomUUID(), name, format, cards: [], updated: new Date().toISOString() });
@@ -40,10 +41,11 @@ systemTheme.addEventListener('change',()=>{applyTheme();if(view==='settings')syn
 applyTheme();
 let storageError = '';
 let requestedExportSnapshot=null, requestedExportAt='', downloadError='';
-let decks, collection=[];
+const storedWorkspaceValue = () => localStorage.getItem('arcana.workspace.v2') || localStorage.getItem('arcana.decks.v1');
+let decks, collection=[], knownStoredWorkspace;
 try {
-  const savedWorkspace=localStorage.getItem('arcana.workspace.v2'),savedDecks=localStorage.getItem('arcana.decks.v1');
-  const saved=savedWorkspace||savedDecks,parsed=saved?readStoredWorkspace(saved):{decks:[],collection:null};
+  knownStoredWorkspace = storedWorkspaceValue();
+  const parsed=knownStoredWorkspace?readStoredWorkspace(knownStoredWorkspace):{decks:[],collection:null};
   decks=parsed.decks;collection=parsed.collection||[];
 }
 catch { decks = []; collection=[];storageError = 'Saved workspace could not be read. Restore a JSON backup before making changes.'; }
@@ -113,11 +115,13 @@ const cardKey = c => c.oracle_id || c.id;
 function writeStoredWorkspace(json) {
   try {
     localStorage.setItem('arcana.workspace.v2', json);
+    knownStoredWorkspace = json;
   } catch (error) {
     if (error.name !== 'QuotaExceededError') throw error;
     const compact = compactStoredWorkspace(json);
     if (compact === json) throw error;
     localStorage.setItem('arcana.workspace.v2', compact);
+    knownStoredWorkspace = compact;
   }
 }
 function save() {
@@ -2837,6 +2841,7 @@ $('#app').addEventListener('click',async e=>{
     return;
   }
   const action=button.dataset.action;
+  if(action==='optimize-basic-lands' && view==='deck' && deckTab==='stats' && current()){optimizeBasicLands(current());return;}
   if(action==='bracket-guidance'){e.preventDefault();deckTab='checks';render();const section=$('#bracket-discussion');section?.scrollIntoView({block:'start'});section?.focus({preventScroll:true});return;}
   if(action==='retry-combos'){
     const d=current();
@@ -2920,6 +2925,97 @@ function showDialog(html,dialog=$('#dialog')) {
   if(!dialog.open)dialog.showModal();
   else dialog.querySelector('.dialog-close').focus();
   dialog.querySelector('.dialog-close').onclick=()=>dialog.close();
+}
+function optimizeBasicLands(deck) {
+  const context = basicLandContext(deck);
+  const { landCount, nonbasic, protectedBasics, basics } = context;
+  const before = JSON.stringify(deck);
+  const saved = knownStoredWorkspace;
+  showDialog(`<h2>Optimize basic lands</h2><p class="basic-land-scope">${esc(deck.name)} · Main deck</p>
+    <div class="stat-pair"><span>Current lands</span><b>${landCount}</b></div>
+    <div class="stat-pair"><span>Nonbasic lands</span><b>${nonbasic}</b></div>
+    <form id="basic-land-form">
+      <label>Target total lands<input id="basic-land-target" type="number" min="0" step="1" required value="${landCount}"></label>
+      <div id="basic-land-slots" class="stat-pair"><span>Basic-land slots</span><b>${landCount - nonbasic}</b></div>
+      ${protectedBasics ? `<p>Kept special basics use ${protectedBasics} ${protectedBasics === 1 ? 'slot' : 'slots'}.</p>` : ''}
+    </form>
+    <div id="basic-land-mix" role="region" aria-label="Basic-land quantities" tabindex="-1"></div>
+    <p id="basic-land-status" role="status"></p><p id="basic-land-error" role="alert"></p>
+    <div class="settings-actions"><button class="secondary" id="basic-land-cancel">Cancel</button><button type="submit" form="basic-land-form" class="primary" id="basic-land-action">Preview changes</button></div>`);
+
+  const dialog = $('#dialog'), form = $('#basic-land-form'), target = $('#basic-land-target');
+  const table = $('#basic-land-mix'), status = $('#basic-land-status'), error = $('#basic-land-error'), action = $('#basic-land-action');
+  let revision = 0, pending, staged;
+  const isOpen = () => dialog.open && form.isConnected;
+  const checkCurrent = () => {
+    if (view !== 'deck' || deckTab !== 'stats' || current() !== deck || JSON.stringify(deck) !== before) {
+      throw Error('The deck changed. Close this dialog and preview the current deck again.');
+    }
+    if (storedWorkspaceValue() !== saved) throw Error('The saved workspace changed. Reload Arcana and review the deck again.');
+  };
+  function showMix(rows) {
+    const values = new Map([...basics].map(([name, qty]) => [name, { current: qty, proposed: qty, delta: 0 }]));
+    for (const row of rows ?? []) if (row.current || row.proposed) values.set(row.name, row);
+    table.innerHTML = values.size ? `<table class="basic-land-table"><thead><tr><th scope="col">Basic land</th>${rows ? '<th scope="col" aria-label="Current quantity">From</th><th scope="col" aria-label="Proposed quantity">To</th><th scope="col" aria-label="Copies to add or remove">+/−</th>' : '<th scope="col">Current</th>'}</tr></thead>
+      <tbody>${[...values].map(([name, { current, proposed, delta }]) => `<tr><th scope="row">${esc(name)}</th><td>${current}</td>${rows ? `<td>${proposed}</td><td data-change="${Math.sign(delta)}">${delta > 0 ? '+' : ''}${delta || '—'}</td>` : ''}</tr>`).join('')}</tbody></table>` : '<p>No basic lands in the Main deck.</p>';
+  }
+  function setReview(next) {
+    staged = next;
+    action.type = staged ? 'button' : 'submit';
+    action.textContent = staged ? 'Apply changes' : 'Preview changes';
+  }
+  showMix();
+  dialog.onclose = () => $('#optimize-basic-lands')?.focus({ preventScroll: true });
+  $('#basic-land-cancel').onclick = () => closeDialog();
+  target.oninput = () => {
+    revision++;
+    setReview(null);
+    action.removeAttribute('aria-disabled');
+    status.textContent = error.textContent = '';
+    $('#basic-land-slots b').textContent = Number.isSafeInteger(target.valueAsNumber) && target.valueAsNumber >= nonbasic ? target.valueAsNumber - nonbasic : '—';
+    showMix();
+  };
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (staged || pending === revision || !isOpen()) return;
+    const request = pending = ++revision;
+    const isCurrent = () => isOpen() && request === revision;
+    status.textContent = error.textContent = '';
+    showMix();
+    try {
+      checkCurrent();
+      const rows = basicLandPlan(context, target.valueAsNumber);
+      const names = missingBasicPrintings(deck, rows);
+      if (names.length) {
+        action.setAttribute('aria-disabled', 'true');
+        status.textContent = 'Looking up basic-land printings…';
+      }
+      const printings = names.length ? (await fetchCollection(names, 'names', isCurrent)).cards : [];
+      if (!isCurrent()) return;
+      checkCurrent();
+      if (rows.some(row => row.delta)) setReview(stageBasicLands(deck, rows, printings));
+      showMix(rows);
+      status.textContent = staged ? '' : 'The current basic-land mix already matches this proposal.';
+      if (staged) table.focus();
+    } catch (problem) {
+      if (isCurrent()) { status.textContent = ''; error.textContent = problem.message; }
+    } finally {
+      if (isCurrent()) action.removeAttribute('aria-disabled');
+      if (pending === request) pending = undefined;
+    }
+  };
+  action.onclick = () => {
+    if (!staged || !isOpen()) return;
+    try {
+      checkCurrent();
+      commitDeckSnapshot(deck, staged);
+      closeDialog();
+      render();
+      $('#optimize-basic-lands')?.focus({ preventScroll: true });
+      toast('Basic-land changes saved.');
+    } catch (problem) { error.textContent = problem.message; }
+  };
+  target.focus();
 }
 function onBackdrop(e) {
   if(e.target!==e.currentTarget)return false;

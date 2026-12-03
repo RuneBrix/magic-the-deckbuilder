@@ -135,7 +135,10 @@ test('sticky navigation keeps long surfaces, focus, overlays and trackers reacha
   await page.getByRole('menuitem',{name:'Open details',exact:true}).press('Enter');
   await withinViewport(dialog);
   await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  await expect(lastName).toBeFocused();
   await action.press('Enter');
+  await expect(page.locator('#card-actions')).toBeVisible();
   await page.evaluate(()=>scrollBy(0,-100));
   await expect(page.locator('#card-actions')).toBeHidden();
   if(!isMobile){
