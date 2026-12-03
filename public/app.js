@@ -8,6 +8,7 @@ import { isReservedFunctionGroup, renameFunctionGroup, deckExport, DECK_EXPORT_F
 import { addEntriesToCollection, deckCollectionReview, selectionCollectionFinish } from './core.js';
 import { cheapestPrintings, refreshPriceQuotes, cheapestDeckPlan, priceIdentity } from './deck-prices.js';
 import { boosterDeck, buyingCards, buyingPanel, rankBoosterSets } from './booster-overlap.js';
+import { parseRecommendationSnapshot, recommendationCommander, recommendationsPanel } from './deck-recommendations.js';
 import { TYPE_CATALOG, KEYWORD_CATALOG } from './filter-catalog.js';
 import { comboDeck, staleComboData } from './core.js';
 import { effectiveSearchQuery } from './search.js';
@@ -98,6 +99,7 @@ const costSorts = new WeakMap();
 const priceStates = new WeakMap();
 const cheapestPriceStates = new WeakMap();
 const boosterStates = new WeakMap();
+let recommendationSnapshot, recommendationFilters = {}, recommendationScope = '', recommendationLoad = {};
 let runningCheapest, runningBooster;
 const current = () => decks.find(d => d.id === (view === 'explore' ? tracker.id : active));
 function saveTracker() {
@@ -1139,10 +1141,17 @@ function clearCollection(){
 function deckWorkspace(d, statistics, previousStatistics) {
   if(!d)return `<div class="library"><h1>No deck selected</h1><button class="secondary" data-view="decks">Back to My decks</button></div>`;
   const s=statistics ?? stats(d), report=legalityReport(d);
-  const tabs=[['cards','Cards'],['stats','Statistics'],['planning','Ownership & costs'],['buying','Buying'],['checks','Checks']];
+  const tabs=[['cards','Cards'],['recommendations','Deck Recommendations'],['stats','Statistics'],['planning','Ownership & costs'],['buying','Buying'],['checks','Checks']];
   const buying = deckTab === 'buying' ? boosterDeck(d) : null;
+  if (deckTab === 'recommendations') {
+    const scope = JSON.stringify([d.id, recommendationCommander(d).key]);
+    if (scope !== recommendationScope) {
+      recommendationScope = scope;
+      recommendationFilters = {};
+    }
+  }
   const select=(key,label,values)=>`<label>${label}<select id="editor-${key}">${values.map(([v,l])=>`<option value="${esc(v)}" ${editorOptions[key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
-  return `<div class="deck-workspace"><header class="deck-editor-header"><button class="text-button library-back" data-view="decks">${icon('arrow',16)} Back to library</button><div class="deck-title-row"><h1 id="deck-title" tabindex="-1">${esc(d.name)}</h1><div class="workspace-actions">${deckMenu(d)}</div></div><div class="deck-editor-meta"><span class="format-badge">${esc(formatLabel(d.format))}</span><span aria-label="Deck zone counts">${s.total} in playing deck${d.format==='commander'?` (${zoneCount(d,'command')} command + ${zoneCount(d,'main')} main)`:` · ${zoneCount(d,'main')} main · ${zoneCount(d,'command')} command`} · ${zoneCount(d,'sideboard')} sideboard · ${zoneCount(d,'maybeboard')} maybeboard</span>${identitySummary(d,true)}${bracketControl(d)}</div></header><div class="deck-tabs" role="tablist" aria-label="Deck sections">${tabs.map(([key,label])=>`<button role="tab" id="deck-tab-${key}" aria-controls="deck-panel-${key}" aria-selected="${deckTab===key}" tabindex="${deckTab===key?0:-1}" data-tab="${key}">${label}</button>`).join('')}</div><div class="editor-content" id="deck-panel-${deckTab}" role="tabpanel" aria-labelledby="deck-tab-${deckTab}" tabindex="0">${deckTab==='stats'?statPanel(s, d, previousStatistics?.dataset.statisticsDeck === d.id ? previousStatistics : null):deckTab==='planning'?budgetPanel(d,collection,priceStates.get(d),cheapestPriceStates.get(d),costSorts.get(d)):buying?buyingPanel(buying,boosterStates.get(d)?.key===buying.key?boosterStates.get(d):null):deckTab==='checks'?checksPanel(d,report):`${quickAddMarkup(d)}<div class="editor-controls">${select('layout','View',[['visual-horizontal','Horizontal visual cards'],['visual-vertical','Vertical visual cards'],['text-horizontal','Horizontal text'],['text-vertical','Vertical text']])}${select('group','Group by',[['type','Type'],['role','Function'],['none','No grouping']])}${select('order','Sort by',[['name','Name (A–Z)'],['mana','Mana value (low first)'],['quantity','Quantity (most first)'],['price','Price '+currencySymbol(deckCurrency(d))+' (low first)'],['price-desc','Price '+currencySymbol(deckCurrency(d))+' (high first)'],['power','Power (low first)'],['power-desc','Power (high first)'],['toughness','Toughness (low first)'],['toughness-desc','Toughness (high first)']])}<div class="deck-filter-mode"><label class="deck-text-filter" for="editor-search">Filter cards<input id="editor-search" type="search" value="${esc(editorOptions.search)}" placeholder="Name, type or function" maxlength="300"></label><label class="deck-mode">Mode<select id="editor-mode"><option value="default">Default</option><option value="select"${selectionDeck === d ? ' selected' : ''}>Select</option></select></label></div><button class="text-button" data-action="clear-deck-filters">Clear filter</button>${editorOptions.layout.startsWith('visual') ? deckOwnershipControl() : ''}</div>${selectionDeck === d ? '<p class="hint deck-selection-hint" id="deck-selection-hint">Select cards to include all copies of each entry, across any zone.</p>' : ''}${deckCards(d)}${selectionDeck === d ? batchBar() : ''}`}</div>${tabs.filter(([key])=>key!==deckTab).map(([key])=>`<div id="deck-panel-${key}" role="tabpanel" aria-labelledby="deck-tab-${key}" tabindex="0" hidden></div>`).join('')}</div>`;
+  return `<div class="deck-workspace"><header class="deck-editor-header"><button class="text-button library-back" data-view="decks">${icon('arrow',16)} Back to library</button><div class="deck-title-row"><h1 id="deck-title" tabindex="-1">${esc(d.name)}</h1><div class="workspace-actions">${deckMenu(d)}</div></div><div class="deck-editor-meta"><span class="format-badge">${esc(formatLabel(d.format))}</span><span aria-label="Deck zone counts">${s.total} in playing deck${d.format==='commander'?` (${zoneCount(d,'command')} command + ${zoneCount(d,'main')} main)`:` · ${zoneCount(d,'main')} main · ${zoneCount(d,'command')} command`} · ${zoneCount(d,'sideboard')} sideboard · ${zoneCount(d,'maybeboard')} maybeboard</span>${identitySummary(d,true)}${bracketControl(d)}</div></header><div class="deck-tabs" role="tablist" aria-label="Deck sections">${tabs.map(([key,label])=>`<button role="tab" id="deck-tab-${key}" aria-controls="deck-panel-${key}" aria-selected="${deckTab===key}" tabindex="${deckTab===key?0:-1}" data-tab="${key}">${label}</button>`).join('')}</div><div class="editor-content" id="deck-panel-${deckTab}" role="tabpanel" aria-labelledby="deck-tab-${deckTab}" tabindex="0">${deckTab==='stats'?statPanel(s, d, previousStatistics?.dataset.statisticsDeck === d.id ? previousStatistics : null):deckTab==='planning'?budgetPanel(d,collection,priceStates.get(d),cheapestPriceStates.get(d),costSorts.get(d)):deckTab==='recommendations'?recommendationsPanel(d,recommendationSnapshot,recommendationFilters,recommendationLoad):buying?buyingPanel(buying,boosterStates.get(d)?.key===buying.key?boosterStates.get(d):null):deckTab==='checks'?checksPanel(d,report):`${quickAddMarkup(d)}<div class="editor-controls">${select('layout','View',[['visual-horizontal','Horizontal visual cards'],['visual-vertical','Vertical visual cards'],['text-horizontal','Horizontal text'],['text-vertical','Vertical text']])}${select('group','Group by',[['type','Type'],['role','Function'],['none','No grouping']])}${select('order','Sort by',[['name','Name (A–Z)'],['mana','Mana value (low first)'],['quantity','Quantity (most first)'],['price','Price '+currencySymbol(deckCurrency(d))+' (low first)'],['price-desc','Price '+currencySymbol(deckCurrency(d))+' (high first)'],['power','Power (low first)'],['power-desc','Power (high first)'],['toughness','Toughness (low first)'],['toughness-desc','Toughness (high first)']])}<div class="deck-filter-mode"><label class="deck-text-filter" for="editor-search">Filter cards<input id="editor-search" type="search" value="${esc(editorOptions.search)}" placeholder="Name, type or function" maxlength="300"></label><label class="deck-mode">Mode<select id="editor-mode"><option value="default">Default</option><option value="select"${selectionDeck === d ? ' selected' : ''}>Select</option></select></label></div><button class="text-button" data-action="clear-deck-filters">Clear filter</button>${editorOptions.layout.startsWith('visual') ? deckOwnershipControl() : ''}</div>${selectionDeck === d ? '<p class="hint deck-selection-hint" id="deck-selection-hint">Select cards to include all copies of each entry, across any zone.</p>' : ''}${deckCards(d)}${selectionDeck === d ? batchBar() : ''}`}</div>${tabs.filter(([key])=>key!==deckTab).map(([key])=>`<div id="deck-panel-${key}" role="tabpanel" aria-labelledby="deck-tab-${key}" tabindex="0" hidden></div>`).join('')}</div>`;
 }
 function quickAddMarkup(d) {
   return `<section class="quick-add" aria-label="Quick add to ${esc(d.name)}"><div class="owned-search-wrap"><label for="quick-add-name">Quick add card<input id="quick-add-name" type="search" role="combobox" aria-autocomplete="list" aria-controls="quick-add-matches" aria-expanded="false" aria-describedby="quick-add-status" autocomplete="off" maxlength="200" placeholder="e.g. Sol Ring"></label><div id="quick-add-matches" class="owned-suggestions" role="listbox" aria-label="Card name suggestions" hidden></div></div><p id="quick-add-status" class="hint" role="status"></p></section>`;
@@ -2612,6 +2621,17 @@ function bindTrackerResize() {
 }
 function bind() {
   if(view==='deck' && deckTab==='cards' && current())bindQuickAdd(current());
+  $('#recommendation-choose')?.addEventListener('click', () => $('#recommendation-file').click());
+  $('#recommendation-file')?.addEventListener('change', event => {
+    const file = event.target.files[0];
+    if (file) return loadRecommendationFile(file);
+  });
+  for (const key of ['bracket', 'budget', 'tag', 'type']) {
+    $('#recommendation-' + key)?.addEventListener('change', event => {
+      recommendationFilters[key] = event.target.value;
+      render();
+    });
+  }
   if(view==='collection' && $('#collection-results')?.dataset.page)collectionOptions.page=Number($('#collection-results').dataset.page);
   for(const key of ['view','group','sort'])$('#collection-'+key)?.addEventListener('change',e=>{collectionOptions[key]=e.target.value;if(key!=='view')collectionOptions.page=1;saveCollectionOptions();render();});
   $('#collection-filter')?.addEventListener('input',e=>{collectionOptions.filter=e.target.value;collectionOptions.page=1;saveCollectionOptions();const container=document.createElement('div');container.innerHTML=collectionPage(collection,collectionOptions);$('#collection-results').outerHTML=container.querySelector('#collection-results').outerHTML;});
@@ -3501,6 +3521,24 @@ function selectBoosterSet(code) {
   }
   $('#buying-set-name').textContent = set.name;
   list.innerHTML = buyingCards(set, boosterDeck(deck).names);
+}
+
+async function loadRecommendationFile(file) {
+  const load = { loading: true };
+  recommendationLoad = load;
+  render();
+  try {
+    if (file.size > 10 * 1024 * 1024) throw new Error('Maximum snapshot size is 10 MB.');
+    const raw = await file.text();
+    if (recommendationLoad !== load) return;
+    recommendationSnapshot = parseRecommendationSnapshot(raw);
+    recommendationFilters = {};
+  } catch {
+    load.error = true;
+  } finally {
+    load.loading = false;
+    if (recommendationLoad === load && view === 'deck' && deckTab === 'recommendations') render();
+  }
 }
 
 async function checkBoosterSets() {

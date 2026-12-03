@@ -1,5 +1,9 @@
 # Changelog
 
+## Deck Recommendations — 2026-12-03
+
+- Load a Commander snapshot in Deck Recommendations and filter ranked card usage by bracket, budget, theme and card type. Availability, missing prices and snapshot age are shown in the tab (#280).
+
 ## Basic-land optimizer — 2026-12-01
 
 - Set a Main deck land target in Statistics, preview how many copies of each basic land to add or remove, and apply the reviewed mix. The proposal accounts for existing mana production and keeps special basics in place (#281).

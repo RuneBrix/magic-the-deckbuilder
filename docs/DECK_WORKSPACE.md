@@ -2,9 +2,54 @@
 
 ## Section navigation and touch controls (#158 / #159)
 
-Cards, Statistics, Ownership & costs, Buying and Checks form one keyboard tab stop. Left/Right wrap between sections with automatic activation; Home/End select the first/last section. Each tab controls a stable, labeled panel. Tab enters the active panel, then its controls; Shift+Tab returns through the panel to the selected tab. Pointer and touch select the same sections.
+Cards, Deck Recommendations, Statistics, Ownership & costs, Buying and Checks form one keyboard tab stop. Left/Right wrap between sections with automatic activation; Home/End select the first/last section. Each tab controls a stable, labeled panel. Tab enters the active panel, then its controls; Shift+Tab returns through the panel to the selected tab. Pointer and touch select the same sections.
 
 Text-deck copy buttons and menus have at least 44×44px hit areas at narrow widths and on non-hover/coarse-pointer devices. The quantity column reserves room for both copy controls and their gap. Collection quantity and Edit/Remove controls use the same minimum touch size, while desktop hover layouts retain their compact controls. Browser geometry, accessibility-tree and emulated-touch checks do not establish physical-phone accuracy or real NVDA/browser acceptance.
+
+## Deck Recommendations (#280)
+
+Deck Recommendations reads a JSON snapshot selected in the tab. It matches the exact Command zone selection in a Commander deck. Pairs are unordered and have their own cohort. Missing commanders, other formats and unmatched snapshots have distinct states. A commander or deck change resets the filters. The file stays in browser memory until a valid replacement or page reload. A failed replacement leaves the previous snapshot visible. The tab sends no requests, changes no deck records and does not add the snapshot to workspace exports.
+
+The bracket filter uses the snapshot's bracket labels from 1 to 5. Budget is an inclusive cap on the snapshot's total USD deck price. Unknown totals count in Any budget. Tag counts use the selected bracket and budget, before applying the theme or card type. Each card contributes once per deck. The denominator for a card includes matching decks updated on or after the card's first availability date. The snapshot producer must ensure those decks can legally run the card given their commander selection. Results sort by inclusion percentage descending, then by deck count descending, then by English card name. Card type retains these ranks and can include a card in several views. Each view shows up to 50 cards. A missing quote appears as No quote.
+
+The panel shows the source label and snapshot date. The snapshot is current through its declared expiration date in UTC. Refresh by loading a replacement snapshot. Community coverage and price freshness depend on the supplied data.
+
+### Snapshot format
+
+Use UTF-8 JSON up to 10 MiB. Dates use `YYYY-MM-DD`. Include only Commander decks from a source you have permission to reuse, with stable unique deck IDs and up to two canonical English commander names. Use canonical English main-deck card names, including both faces where applicable. Name matching ignores case and outer whitespace. Provide the strategy tag labels and bracket at snapshot time. Where the source lacks a bracket or price, use `null`. Prices are nonnegative integer USD cents. Card metadata supplies the applicable card categories and the first known availability date. Use the same price basis throughout a snapshot.
+
+```json
+{
+  "version": 1,
+  "source": "Synthetic example",
+  "asOf": "2026-12-03",
+  "expiresOn": "2026-12-10",
+  "cards": {
+    "Cultivate": {
+      "types": ["Sorcery"],
+      "priceUsdCents": null,
+      "availableOn": "2010-07-16"
+    }
+  },
+  "decks": [{
+    "id": "example-1",
+    "commanders": ["Ghalta, Primal Hunger"],
+    "bracket": 2,
+    "priceUsdCents": 5000,
+    "tags": ["Ramp"],
+    "updatedOn": "2026-12-01",
+    "cards": ["Cultivate"]
+  }]
+}
+```
+
+### Community data access
+
+- [EDHREC's FAQ](https://edhrec.com/faq) describes the potential-deck denominator and how active filters affect it. [Its terms](https://edhrec.com/terms) restrict automated requests. The FAQ serves as the calculation reference.
+- [DeckCheck documents public deck search](https://deckcheck.co/docs/api#permitted-use) with commander pairs, bracket, budget and theme fields. Recommendation use requires express written permission and search requires credentials. Its documented API returns deck records, so an integration would have to aggregate card usage.
+- [Archidekt's developers describe API access without a maintained contract](https://archidekt.com/forum/thread/2832338). [Its published terms](https://archidekt.com/terms) restrict automated requests. Bulk aggregation would need explicit permission and a supported data contract.
+
+An approved source that can supply representative community cohorts with the necessary metadata remains open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280). The repository includes synthetic test cohorts.
 
 ## Booster set overlap (#268)
 
