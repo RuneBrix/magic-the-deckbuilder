@@ -1243,6 +1243,25 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 .stat-controls select{text-transform:none;text-overflow:ellipsis}
 .stat-controls :is(select,input){min-height:44px}
 .mana-tool,.token-tool,.draw-tool{grid-column:1/-1}
+#optimize-basic-lands{margin-top:16px;min-height:44px}
+.basic-land-scope{overflow-wrap:anywhere}
+#basic-land-form{gap:10px;margin-top:16px}
+#basic-land-form input{min-height:44px}
+#basic-land-form p{margin:0}
+#basic-land-cancel,#basic-land-action{min-height:44px}
+#basic-land-action{min-inline-size:11em}
+#basic-land-action[aria-disabled=true]{cursor:progress}
+#basic-land-mix{margin-block:16px}
+#basic-land-mix:focus-visible{outline-offset:4px}
+:is(#basic-land-status,#basic-land-error):empty{margin:0}
+#basic-land-error{color:var(--danger)}
+.basic-land-table{width:100%;border-collapse:collapse;font-size:.8125rem;font-variant-numeric:tabular-nums}
+.basic-land-table :is(th,td){text-align:right;padding:8px 0 8px 6px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.basic-land-table th{font-weight:550}
+.basic-land-table th:first-child{text-align:left;padding-left:0}
+.basic-land-table :is(td,thead th:not(:first-child)){white-space:nowrap}
+.basic-land-table [data-change="1"]{color:var(--success)}
+.basic-land-table [data-change="-1"]{color:var(--danger)}
 .mana-distributions{--chart-W:#eee7d0;--chart-U:#70add0;--chart-B:#635471;--chart-R:#ca6a53;--chart-G:#729a6c;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px 32px;margin-top:16px}
 .mana-distributions h4{font-size:13px;margin:0 0 12px}
 .mana-chart{display:flex;align-items:center;flex-wrap:wrap;gap:12px 20px}

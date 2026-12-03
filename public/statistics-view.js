@@ -146,6 +146,7 @@ export function statPanel(s, deck, previous) {
           `Possible colors per copy, limited to ${productionZone} color identity.`,
           s.manaSources.identityIncomplete ? `Color identity data is incomplete for the ${productionZone}.` : '')}
       </div>
+      <button class="secondary" id="optimize-basic-lands" data-action="optimize-basic-lands">Optimize basic lands</button>
     </section>
     ${tokenPanel(s.tokens, scope)}
     <section class="stat-tool draw-tool"><h3 id="draw-heading">Draw probability</h3>
