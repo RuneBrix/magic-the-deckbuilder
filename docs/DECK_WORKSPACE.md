@@ -47,7 +47,7 @@ Use UTF-8 JSON up to 10 MiB. Dates use `YYYY-MM-DD`. Include only Commander deck
 
 - [EDHREC's FAQ](https://edhrec.com/faq) describes the potential-deck denominator and how active filters affect it. [Its terms](https://edhrec.com/terms) restrict automated requests. The FAQ serves as the calculation reference.
 - [DeckCheck documents public deck search](https://deckcheck.co/docs/api#permitted-use) with commander pairs, bracket, budget and theme fields. Recommendation use requires express written permission and search requires credentials. Its documented API returns deck records, so an integration would have to aggregate card usage.
-- [Archidekt documents public deck discovery](https://archidekt.com/faq). Permission and a supported contract for bulk deck aggregation are unverified.
+- [Archidekt's developers describe API access without a maintained contract](https://archidekt.com/forum/thread/2832338). [Its published terms](https://archidekt.com/terms) restrict automated requests. Bulk aggregation would need explicit permission and a supported data contract.
 
 An approved source that can supply representative community cohorts with the necessary metadata remains open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280). The repository includes synthetic test cohorts.
 

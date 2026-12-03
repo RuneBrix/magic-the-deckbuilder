@@ -48,6 +48,13 @@ test('Deck Recommendations shows the cohort, filters and missing prices without 
   await page.addStyleTag({ content: 'html { font-size: 125%; }' });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(panel.getByRole('rowheader', { name: /equally long reverse face/ })).toBeVisible();
+  if (isMobile) {
+    const [bracket, budget, theme, type] = await panel.getByRole('combobox').evaluateAll(selects =>
+      selects.map(select => select.getBoundingClientRect().top));
+    expect(bracket).toBe(budget);
+    expect(theme).toBe(type);
+    expect(theme).toBeGreaterThan(bracket);
+  }
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: testInfo.outputPath('deck-recommendations.png'), fullPage: true });
 });
