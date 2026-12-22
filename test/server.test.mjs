@@ -25,8 +25,59 @@ test('server serves the app, rejects traversal and validates API requests', asyn
     assert.equal(invalidCombo.status,400);
     assert.equal(invalidCombo.headers.get('cache-control'),'no-store');
     assert.equal((await fetch(comboURL,{method:'POST',body:'{}'})).status,415);
+    const recommendationsURL = base + '/api/deck-recommendations';
+    for (const payload of [{ commanders: [] }, { commanders: ['Leader', 'leader'] }, { commanders: ['Leader'], deck: ['Secret'] }]) {
+      assert.equal((await fetch(recommendationsURL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) })).status, 400);
+    }
+    assert.equal((await fetch(recommendationsURL, { method: 'POST', body: '{}' })).status, 415);
     for (const query of ['oracle=invalid', 'oracle=00000000-0000-0000-0000-000000000000&page=0', 'oracle=00000000-0000-0000-0000-000000000000&page=1.5', 'oracle=https://example.com']) assert.equal((await fetch(base+'/api/printings?'+query)).status,400);
     assert.equal((await fetch(base + '/api/nope')).status, 404);
+  } finally { child.kill(); }
+});
+
+test('recommendations proxy uses the documented pair request and preserves rank after Oracle ID lookup', async () => {
+  const first = '00000000-0000-4000-8000-000000000001';
+  const second = '00000000-0000-4000-8000-000000000002';
+  const missing = '00000000-0000-4000-8000-000000000003';
+  const stub = `let matches = 0;
+    globalThis.fetch = async (url, options) => {
+      const request = JSON.parse(options.body);
+      if (url === 'https://api.recommander.cards/public-release/api/decks/recommend/top') {
+        if (options.method !== 'POST' || options.redirect !== 'error') throw Error('Unexpected request policy');
+        if (request.commander === 'Unknown') return new Response(JSON.stringify({ result_code: 'error_invalid_cards' }), { status: 400 });
+        if (request.commander === 'Busy') return new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
+        if (request.commander === 'Fallback') return Response.json({ result_code: 'success', data: { recommendations: [{ oracle_id: '${missing}', name: 'Unquoted', score: 1 }] } });
+        if (++matches !== 1 || JSON.stringify(request) !== JSON.stringify({ card_format: 'name', commander: 'Leader', partner: 'Partner' })) throw Error('Unexpected recommendation request');
+        return Response.json({ result_code: 'success', data: { recommendations: [
+          { oracle_id: '${first}', name: 'First', score: 2 }, { oracle_id: '${second}', name: 'Second', score: 1 },
+        ] } });
+      }
+      if (url === 'https://api.scryfall.com/cards/collection' && request.identifiers[0].oracle_id === '${missing}') return Response.json({}, { status: 502 });
+      if (url !== 'https://api.scryfall.com/cards/collection' || JSON.stringify(request) !== JSON.stringify({ identifiers: [{ oracle_id: '${first}' }, { oracle_id: '${second}' }] })) throw Error('Unexpected card metadata request');
+      return Response.json({ data: [{ id: 'later', oracle_id: '${second}' }, { id: 'earlier', oracle_id: '${first}' }] });
+    }; await import('./server.mjs');`;
+  const child = spawn(process.execPath, ['--input-type=module', '--eval', stub], { cwd: new URL('../', import.meta.url), env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const [output] = await once(child.stdout, 'data', { signal: AbortSignal.timeout(5000) });
+    const port = output.toString().match(/localhost:(\d+)/)?.[1];
+    assert.ok(port);
+    const recommend = commanders => fetch(`http://127.0.0.1:${port}/api/deck-recommendations`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ commanders }),
+    });
+    for (const names of [['Leader', 'Partner'], ['Partner', 'Leader']]) {
+      const response = await recommend(names);
+      assert.equal(response.status, 200);
+      const { recommendations } = await response.json();
+      assert.deepEqual(recommendations.map(({ name, rank, card }) => [name, rank, card.id]), [['First', 1, 'earlier'], ['Second', 2, 'later']]);
+    }
+    const partial = await recommend(['Fallback']);
+    assert.equal(partial.status, 200);
+    assert.deepEqual(await partial.json(), { recommendations: [{ name: 'Unquoted', rank: 1, oracleId: missing }], detailsUnavailable: true });
+    assert.equal((await recommend(['Unknown'])).status, 422);
+    const busy = await recommend(['Busy']);
+    assert.equal(busy.status, 429);
+    assert.equal(busy.headers.get('retry-after'), '120');
+    assert.equal((await recommend(['Other'])).status, 429);
   } finally { child.kill(); }
 });
 

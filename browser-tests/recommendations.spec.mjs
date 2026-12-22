@@ -1,6 +1,46 @@
 import { test, expect } from '@playwright/test';
-import { prepareApp } from './fixtures.mjs';
+import { cards, prepareApp } from './fixtures.mjs';
 import { recommendationFixture } from '../test-support/recommendation-snapshot.mjs';
+
+test('Deck Recommendations loads ranked cards without a file and lets players inspect a suggestion', async ({ page }, testInfo) => {
+  await prepareApp(page);
+  const creature = { ...cards[1], name: 'New recommended creature with a long name // An equally long reverse face', id: 'new-creature', oracle_id: 'new-creature' };
+  const sorcery = { ...cards[2], name: 'New recommended spell', id: 'new-spell', oracle_id: 'new-spell', type_line: 'Sorcery', prices: {} };
+  let requests = 0;
+  await page.route('**/api/deck-recommendations', async route => {
+    expect(route.request().postDataJSON()).toEqual({ commanders: ['Smoke Card 1'] });
+    requests++;
+    await route.fulfill({ json: { recommendations: [cards[1], creature, sorcery].map((card, index) => ({
+      name: card.name, oracleId: card.oracle_id, rank: index + 1, card,
+    })) } });
+  });
+  await page.getByRole('button', { name: 'Smoke Garden', exact: true }).click();
+  await page.getByRole('tab', { name: 'Deck Recommendations' }).click();
+  const panel = page.getByRole('tabpanel', { name: 'Deck Recommendations' });
+  await expect(panel.getByRole('link', { name: 'Recommander' })).toBeVisible();
+  await expect(panel.getByRole('row', { name: /New recommended creature/ })).toContainText('$1.50');
+  await expect(panel.getByRole('row', { name: /Smoke Card 2/ })).toHaveCount(0);
+  const type = panel.getByLabel('Card type');
+  await type.focus();
+  await type.selectOption('Sorcery');
+  await expect(type).toBeFocused();
+  const spell = panel.getByRole('row', { name: /New recommended spell/ });
+  await expect(spell.getByRole('cell').first()).toHaveText('3');
+  await expect(spell).toContainText('No quote');
+  await expect(panel.getByRole('row', { name: /New recommended creature/ })).toHaveCount(0);
+  await spell.getByRole('button', { name: 'New recommended spell' }).click();
+  const details = page.getByRole('dialog', { name: /New recommended spell/ });
+  await expect(details.getByRole('button', { name: 'Add card to deck' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(spell.getByRole('button', { name: 'New recommended spell' })).toBeFocused();
+  await page.addStyleTag({ content: 'html { font-size: 125%; }' });
+  await type.selectOption('');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await expect(panel.getByRole('button', { name: creature.name })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: testInfo.outputPath('live-recommendations.png'), fullPage: true });
+  expect(requests).toBe(1);
+});
 
 test('Deck Recommendations shows the cohort, filters and missing prices without overflowing', async ({ page, isMobile }, testInfo) => {
   await prepareApp(page);
@@ -14,6 +54,7 @@ test('Deck Recommendations shows the cohort, filters and missing prices without 
     await expect(tab).toBeFocused();
   }
   const panel = page.getByRole('tabpanel', { name: 'Deck Recommendations' });
+  await panel.getByLabel('Source').selectOption('snapshot');
   const picker = panel.locator('input[type=file]');
   await expect(panel).toContainText('Load a recommendation snapshot');
   const file = contents => ({
@@ -49,7 +90,7 @@ test('Deck Recommendations shows the cohort, filters and missing prices without 
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   await expect(panel.getByRole('rowheader', { name: /equally long reverse face/ })).toBeVisible();
   if (isMobile) {
-    const [bracket, budget, theme, type] = await panel.getByRole('combobox').evaluateAll(selects =>
+    const [, bracket, budget, theme, type] = await panel.getByRole('combobox').evaluateAll(selects =>
       selects.map(select => select.getBoundingClientRect().top));
     expect(bracket).toBe(budget);
     expect(theme).toBe(type);

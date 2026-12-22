@@ -8,6 +8,43 @@ import { editorCard, editorDeck, workspace } from '../test-support/workspace.mjs
 const read = value => parseRecommendationSnapshot(JSON.stringify(value));
 const ranks = result => result.cards.map(({ name, rank, count, eligible, inclusion }) => [name, rank, count, eligible, inclusion]);
 
+test('opening Recommendations requests only commander names and ignores a late response from another deck', async () => {
+  const first = editorDeck();
+  const second = { ...first, id: 'other', cards: [{ card: editorCard('Other'), qty: 1, tags: [], zone: 'command' }] };
+  const w = workspace({ savedDecks: JSON.stringify([first, second]), initialView: null });
+  const requests = [];
+  w.context.fetch = (url, options) => {
+    const pending = Promise.withResolvers();
+    requests.push({ url, options, ...pending });
+    return pending.promise;
+  };
+  const show = id => vm.runInContext(`active='${id}';view='deck';deckTab='recommendations';render()`, w.context);
+  const html = () => w.node('#app').innerHTML;
+  const reply = async (request, name) => {
+    request.resolve({ ok: true, json: async () => ({ recommendations: [{ name, rank: 1, oracleId: name }] }) });
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  show(first.id);
+  assert.match(html(), /Loading recommendations/);
+  assert.equal(requests[0].url, '/api/deck-recommendations');
+  assert.deepEqual(JSON.parse(requests[0].options.body), { commanders: ['Leader'] });
+  show(second.id);
+  assert.equal(requests[0].options.signal.aborted, true);
+  await reply(requests[1], 'Current suggestion');
+  await reply(requests[0], 'Stale suggestion');
+  assert.match(html(), /Current suggestion/);
+  assert.doesNotMatch(html(), /Stale suggestion/);
+  show(first.id);
+  requests[2].resolve({ ok: false, status: 503, json: async () => ({ retryAfter: 20 }) });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(html(), /Try again in 20 seconds/);
+  w.node('#recommendation-retry').click();
+  assert.match(html(), /Loading recommendations/);
+  await reply(requests[3], 'Recovered suggestion');
+  assert.match(html(), /Recovered suggestion/);
+  assert.equal(w.writes.length, 0);
+});
+
 test('ranks distinct deck inclusion against eligible decks and preserves rank in each type view', () => {
   const snapshot = read(recommendationFixture());
   const { key } = recommendationCommander(editorDeck());
@@ -65,6 +102,7 @@ test('a later file wins across deck changes and a failed replacement retains the
   const original = editorDeck();
   const other = { ...original, id: 'other', cards: [{ card: editorCard('Other'), qty: 1, tags: [], zone: 'command' }] };
   const w = workspace({ savedDecks: JSON.stringify([original, other]), initialView: null });
+  vm.runInContext("recommendationSource='snapshot'", w.context);
   const show = id => vm.runInContext(`active='${id}';view='deck';deckTab='recommendations';render()`, w.context);
   const choose = text => w.node('#recommendation-file').change({ target: { files: [{ text, size: 1024 }] } });
   const html = () => w.node('#app').innerHTML;

@@ -1332,6 +1332,8 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 .buying-no-art{display:grid;place-items:center;padding:8px;text-align:center;background:var(--soft);color:var(--muted)}
 .recommendations{max-width:58rem}
 .recommendations h2{overflow-wrap:anywhere}
+.recommendations-source>label{flex:0 1 16rem;min-width:0}
+.recommendations-source select{width:100%;min-height:44px}
 #recommendation-choose{min-height:44px;margin-bottom:12px}
 .recommendations-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
 .recommendations-filters>label,.recommendations-filters>label:first-child{min-width:0}
@@ -1342,7 +1344,11 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 .recommendations-table thead th{background:var(--surface);color:var(--muted)}
 .recommendations-table :is(th,td):not(:nth-child(2)){text-align:right;font-variant-numeric:tabular-nums}
 .recommendations-table th:nth-child(2){text-align:left;width:40%}
+.recommendations-table thead th:first-child{white-space:nowrap}
 .recommendations-table small{display:block;color:var(--muted)}
+.live-recommendations-table :is(th,td){vertical-align:middle}
+.live-recommendations-table th:nth-child(2){width:70%}
+.live-recommendations-table .text-button{min-height:44px;padding:0;text-align:left;overflow-wrap:anywhere}
 @media(min-width:761px){.buying-sets{position:sticky;top:calc(var(--nav-height) + 12px)}}
 @media(max-width:760px){.buying-results{grid-template-columns:1fr}.buying-sets{max-height:36dvh}}
 .planning-actions{display:flex;flex-wrap:wrap;gap:8px}

@@ -2,6 +2,7 @@
 
 ## Deck Recommendations — 2026-12-03
 
+- Open Deck Recommendations beside Cards to see live suggestions for the selected commander or pair. Filter by card type or USD price and open a card to add it to your deck. Recommander supplies ranks and Scryfall supplies card details (#280).
 - Load a Commander snapshot in Deck Recommendations and filter ranked card usage by bracket, budget, theme and card type. Availability, missing prices and snapshot age are shown in the tab (#280).
 
 ## Basic-land optimizer — 2026-12-01

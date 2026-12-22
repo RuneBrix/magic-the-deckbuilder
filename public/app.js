@@ -100,6 +100,7 @@ const priceStates = new WeakMap();
 const cheapestPriceStates = new WeakMap();
 const boosterStates = new WeakMap();
 let recommendationSnapshot, recommendationFilters = {}, recommendationScope = '', recommendationLoad = {};
+let recommendationSource = 'live', liveRecommendation;
 let runningCheapest, runningBooster;
 const current = () => decks.find(d => d.id === (view === 'explore' ? tracker.id : active));
 function saveTracker() {
@@ -1143,15 +1144,22 @@ function deckWorkspace(d, statistics, previousStatistics) {
   const s=statistics ?? stats(d), report=legalityReport(d);
   const tabs=[['cards','Cards'],['recommendations','Deck Recommendations'],['stats','Statistics'],['planning','Ownership & costs'],['buying','Buying'],['checks','Checks']];
   const buying = deckTab === 'buying' ? boosterDeck(d) : null;
+  let recommendations;
   if (deckTab === 'recommendations') {
-    const scope = JSON.stringify([d.id, recommendationCommander(d).key]);
+    const commander = recommendationCommander(d);
+    const scope = JSON.stringify([d.id, commander.key]);
     if (scope !== recommendationScope) {
+      liveRecommendation?.controller.abort();
+      liveRecommendation = undefined;
       recommendationScope = scope;
       recommendationFilters = {};
     }
+    if (recommendationSource === 'live' && commander.key && !liveRecommendation) loadLiveRecommendations(commander.names);
+    recommendations = recommendationsPanel(d, recommendationSnapshot, recommendationFilters, recommendationLoad,
+      { source: recommendationSource, live: liveRecommendation });
   }
   const select=(key,label,values)=>`<label>${label}<select id="editor-${key}">${values.map(([v,l])=>`<option value="${esc(v)}" ${editorOptions[key]===v?'selected':''}>${esc(l)}</option>`).join('')}</select></label>`;
-  return `<div class="deck-workspace"><header class="deck-editor-header"><button class="text-button library-back" data-view="decks">${icon('arrow',16)} Back to library</button><div class="deck-title-row"><h1 id="deck-title" tabindex="-1">${esc(d.name)}</h1><div class="workspace-actions">${deckMenu(d)}</div></div><div class="deck-editor-meta"><span class="format-badge">${esc(formatLabel(d.format))}</span><span aria-label="Deck zone counts">${s.total} in playing deck${d.format==='commander'?` (${zoneCount(d,'command')} command + ${zoneCount(d,'main')} main)`:` · ${zoneCount(d,'main')} main · ${zoneCount(d,'command')} command`} · ${zoneCount(d,'sideboard')} sideboard · ${zoneCount(d,'maybeboard')} maybeboard</span>${identitySummary(d,true)}${bracketControl(d)}</div></header><div class="deck-tabs" role="tablist" aria-label="Deck sections">${tabs.map(([key,label])=>`<button role="tab" id="deck-tab-${key}" aria-controls="deck-panel-${key}" aria-selected="${deckTab===key}" tabindex="${deckTab===key?0:-1}" data-tab="${key}">${label}</button>`).join('')}</div><div class="editor-content" id="deck-panel-${deckTab}" role="tabpanel" aria-labelledby="deck-tab-${deckTab}" tabindex="0">${deckTab==='stats'?statPanel(s, d, previousStatistics?.dataset.statisticsDeck === d.id ? previousStatistics : null):deckTab==='planning'?budgetPanel(d,collection,priceStates.get(d),cheapestPriceStates.get(d),costSorts.get(d)):deckTab==='recommendations'?recommendationsPanel(d,recommendationSnapshot,recommendationFilters,recommendationLoad):buying?buyingPanel(buying,boosterStates.get(d)?.key===buying.key?boosterStates.get(d):null):deckTab==='checks'?checksPanel(d,report):`${quickAddMarkup(d)}<div class="editor-controls">${select('layout','View',[['visual-horizontal','Horizontal visual cards'],['visual-vertical','Vertical visual cards'],['text-horizontal','Horizontal text'],['text-vertical','Vertical text']])}${select('group','Group by',[['type','Type'],['role','Function'],['none','No grouping']])}${select('order','Sort by',[['name','Name (A–Z)'],['mana','Mana value (low first)'],['quantity','Quantity (most first)'],['price','Price '+currencySymbol(deckCurrency(d))+' (low first)'],['price-desc','Price '+currencySymbol(deckCurrency(d))+' (high first)'],['power','Power (low first)'],['power-desc','Power (high first)'],['toughness','Toughness (low first)'],['toughness-desc','Toughness (high first)']])}<div class="deck-filter-mode"><label class="deck-text-filter" for="editor-search">Filter cards<input id="editor-search" type="search" value="${esc(editorOptions.search)}" placeholder="Name, type or function" maxlength="300"></label><label class="deck-mode">Mode<select id="editor-mode"><option value="default">Default</option><option value="select"${selectionDeck === d ? ' selected' : ''}>Select</option></select></label></div><button class="text-button" data-action="clear-deck-filters">Clear filter</button>${editorOptions.layout.startsWith('visual') ? deckOwnershipControl() : ''}</div>${selectionDeck === d ? '<p class="hint deck-selection-hint" id="deck-selection-hint">Select cards to include all copies of each entry, across any zone.</p>' : ''}${deckCards(d)}${selectionDeck === d ? batchBar() : ''}`}</div>${tabs.filter(([key])=>key!==deckTab).map(([key])=>`<div id="deck-panel-${key}" role="tabpanel" aria-labelledby="deck-tab-${key}" tabindex="0" hidden></div>`).join('')}</div>`;
+  return `<div class="deck-workspace"><header class="deck-editor-header"><button class="text-button library-back" data-view="decks">${icon('arrow',16)} Back to library</button><div class="deck-title-row"><h1 id="deck-title" tabindex="-1">${esc(d.name)}</h1><div class="workspace-actions">${deckMenu(d)}</div></div><div class="deck-editor-meta"><span class="format-badge">${esc(formatLabel(d.format))}</span><span aria-label="Deck zone counts">${s.total} in playing deck${d.format==='commander'?` (${zoneCount(d,'command')} command + ${zoneCount(d,'main')} main)`:` · ${zoneCount(d,'main')} main · ${zoneCount(d,'command')} command`} · ${zoneCount(d,'sideboard')} sideboard · ${zoneCount(d,'maybeboard')} maybeboard</span>${identitySummary(d,true)}${bracketControl(d)}</div></header><div class="deck-tabs" role="tablist" aria-label="Deck sections">${tabs.map(([key,label])=>`<button role="tab" id="deck-tab-${key}" aria-controls="deck-panel-${key}" aria-selected="${deckTab===key}" tabindex="${deckTab===key?0:-1}" data-tab="${key}">${label}</button>`).join('')}</div><div class="editor-content" id="deck-panel-${deckTab}" role="tabpanel" aria-labelledby="deck-tab-${deckTab}" tabindex="0">${deckTab==='stats'?statPanel(s, d, previousStatistics?.dataset.statisticsDeck === d.id ? previousStatistics : null):deckTab==='planning'?budgetPanel(d,collection,priceStates.get(d),cheapestPriceStates.get(d),costSorts.get(d)):deckTab==='recommendations'?recommendations:buying?buyingPanel(buying,boosterStates.get(d)?.key===buying.key?boosterStates.get(d):null):deckTab==='checks'?checksPanel(d,report):`${quickAddMarkup(d)}<div class="editor-controls">${select('layout','View',[['visual-horizontal','Horizontal visual cards'],['visual-vertical','Vertical visual cards'],['text-horizontal','Horizontal text'],['text-vertical','Vertical text']])}${select('group','Group by',[['type','Type'],['role','Function'],['none','No grouping']])}${select('order','Sort by',[['name','Name (A–Z)'],['mana','Mana value (low first)'],['quantity','Quantity (most first)'],['price','Price '+currencySymbol(deckCurrency(d))+' (low first)'],['price-desc','Price '+currencySymbol(deckCurrency(d))+' (high first)'],['power','Power (low first)'],['power-desc','Power (high first)'],['toughness','Toughness (low first)'],['toughness-desc','Toughness (high first)']])}<div class="deck-filter-mode"><label class="deck-text-filter" for="editor-search">Filter cards<input id="editor-search" type="search" value="${esc(editorOptions.search)}" placeholder="Name, type or function" maxlength="300"></label><label class="deck-mode">Mode<select id="editor-mode"><option value="default">Default</option><option value="select"${selectionDeck === d ? ' selected' : ''}>Select</option></select></label></div><button class="text-button" data-action="clear-deck-filters">Clear filter</button>${editorOptions.layout.startsWith('visual') ? deckOwnershipControl() : ''}</div>${selectionDeck === d ? '<p class="hint deck-selection-hint" id="deck-selection-hint">Select cards to include all copies of each entry, across any zone.</p>' : ''}${deckCards(d)}${selectionDeck === d ? batchBar() : ''}`}</div>${tabs.filter(([key])=>key!==deckTab).map(([key])=>`<div id="deck-panel-${key}" role="tabpanel" aria-labelledby="deck-tab-${key}" tabindex="0" hidden></div>`).join('')}</div>`;
 }
 function quickAddMarkup(d) {
   return `<section class="quick-add" aria-label="Quick add to ${esc(d.name)}"><div class="owned-search-wrap"><label for="quick-add-name">Quick add card<input id="quick-add-name" type="search" role="combobox" aria-autocomplete="list" aria-controls="quick-add-matches" aria-expanded="false" aria-describedby="quick-add-status" autocomplete="off" maxlength="200" placeholder="e.g. Sol Ring"></label><div id="quick-add-matches" class="owned-suggestions" role="listbox" aria-label="Card name suggestions" hidden></div></div><p id="quick-add-status" class="hint" role="status"></p></section>`;
@@ -2621,12 +2629,21 @@ function bindTrackerResize() {
 }
 function bind() {
   if(view==='deck' && deckTab==='cards' && current())bindQuickAdd(current());
+  $('#recommendation-source')?.addEventListener('change', event => {
+    recommendationSource = event.target.value;
+    recommendationFilters = {};
+    render();
+  });
+  $('#recommendation-retry')?.addEventListener('click', () => {
+    liveRecommendation = undefined;
+    render();
+  });
   $('#recommendation-choose')?.addEventListener('click', () => $('#recommendation-file').click());
   $('#recommendation-file')?.addEventListener('change', event => {
     const file = event.target.files[0];
     if (file) return loadRecommendationFile(file);
   });
-  for (const key of ['bracket', 'budget', 'tag', 'type']) {
+  for (const key of ['bracket', 'budget', 'tag', 'type', 'price']) {
     $('#recommendation-' + key)?.addEventListener('change', event => {
       recommendationFilters[key] = event.target.value;
       render();
@@ -2903,7 +2920,11 @@ async function search(append=false,keepBroadening=false,keepForm=false,query=fil
   catch(e){if(id!==requestId)return;error=noCardsFound(e)?'No cards matched these filters. A custom tag may be unsupported. Remove a tag, switch to Match any, or broaden your Oracle text.':e.message;more=false;}
   finally{if(id===requestId){loading=false;searched=true;renderSearchState(keepForm);}}
 }
-function findCard(id) {return results.find(c=>c.id===id)||current()?.cards.find(e=>e.card.id===id)?.card;}
+function findCard(id) {
+  const recommendation = view === 'deck' && deckTab === 'recommendations' && recommendationSource === 'live'
+    ? liveRecommendation?.result?.recommendations.find(({ card }) => card?.id === id)?.card : null;
+  return recommendation || results.find(c=>c.id===id) || current()?.cards.find(e=>e.card.id===id)?.card;
+}
 function addLabel(c) {
   const d=current(), qty=deckCardCopies(d,c,'main');
   return d?`Add ${c.name} to ${d.name} · Main deck (${qty} currently in Main deck)`:`Add ${c.name} to a chosen deck`;
@@ -3523,6 +3544,25 @@ function selectBoosterSet(code) {
   list.innerHTML = buyingCards(set, boosterDeck(deck).names);
 }
 
+async function loadLiveRecommendations(commanders) {
+  const state = { controller: new AbortController() };
+  liveRecommendation = state;
+  try {
+    const result = await api('/api/deck-recommendations', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ commanders }), signal: state.controller.signal,
+    });
+    if (!Array.isArray(result?.recommendations)) throw Error('Incomplete recommendation response.');
+    state.result = result;
+  } catch (error) {
+    if (state.controller.signal.aborted) return;
+    state.error = error.status === 404 ? 'Restart the Arcana server to load live recommendations.' :
+      error.status === 422 ? error.message : error.retryAfter ? `Recommander is busy. Try again in ${error.retryAfter} seconds.` :
+      'Live recommendations are temporarily unavailable. Try again.';
+  }
+  if (liveRecommendation === state && view === 'deck' && deckTab === 'recommendations' && recommendationSource === 'live') render();
+}
+
 async function loadRecommendationFile(file) {
   const load = { loading: true };
   recommendationLoad = load;
@@ -3532,12 +3572,12 @@ async function loadRecommendationFile(file) {
     const raw = await file.text();
     if (recommendationLoad !== load) return;
     recommendationSnapshot = parseRecommendationSnapshot(raw);
-    recommendationFilters = {};
+    if (recommendationSource === 'snapshot') recommendationFilters = {};
   } catch {
     load.error = true;
   } finally {
     load.loading = false;
-    if (recommendationLoad === load && view === 'deck' && deckTab === 'recommendations') render();
+    if (recommendationLoad === load && view === 'deck' && deckTab === 'recommendations' && recommendationSource === 'snapshot') render();
   }
 }
 

@@ -8,7 +8,13 @@ Text-deck copy buttons and menus have at least 44×44px hit areas at narrow widt
 
 ## Deck Recommendations (#280)
 
-Deck Recommendations reads a JSON snapshot selected in the tab. It matches the exact Command zone selection in a Commander deck. Pairs are unordered and have their own cohort. Missing commanders, other formats and unmatched snapshots have distinct states. A commander or deck change resets the filters. The file stays in browser memory until a valid replacement or page reload. A failed replacement leaves the previous snapshot visible. The tab sends no requests, changes no deck records and does not add the snapshot to workspace exports.
+Open a Commander deck and select **Deck Recommendations** beside **Cards**. The tab loads live recommendations for the exact Command zone selection. Arcana sends only one or two commander names to [Recommander's public API](https://recommander.cards/api/). It keeps the community recommendation order and resolves the first 75 results by Oracle ID in one Scryfall collection request. Cards already in Main deck or Command zone, known non-Commander cards and basic lands are omitted. Card type and the maximum nonfoil USD quote filter the returned list without changing rank. A card with Scryfall details opens the existing card dialog. Missing quotes and unavailable sources have explicit states.
+
+Live rank follows Recommander's recommendation model, which uses public Commander decklists. The API does not expose bracket, deck budget, theme cohorts or inclusion counts. Arcana caches the ranks for five minutes on the local server and honors Recommander's retry window. Switch decks, reload or retry an unavailable result to request recommendations again. Deck changes reset the filters, and earlier responses cannot replace results for the current selection.
+
+### Usage snapshot
+
+Select **Usage snapshot** in **Source** to read a local JSON cohort for the exact Command zone selection. Pairs are unordered and have their own cohort. Missing commanders, other formats and unmatched snapshots have distinct states. The file stays in browser memory until a valid replacement or page reload. A failed replacement leaves the previous snapshot visible. This view makes no snapshot data requests and does not add the file to workspace exports. Viewing either source makes no changes to deck records.
 
 The bracket filter uses the snapshot's bracket labels from 1 to 5. Budget is an inclusive cap on the snapshot's total USD deck price. Unknown totals count in Any budget. Tag counts use the selected bracket and budget, before applying the theme or card type. Each card contributes once per deck. The denominator for a card includes matching decks updated on or after the card's first availability date. The snapshot producer must ensure those decks can legally run the card given their commander selection. Results sort by inclusion percentage descending, then by deck count descending, then by English card name. Card type retains these ranks and can include a card in several views. Each view shows up to 50 cards. A missing quote appears as No quote.
 
@@ -46,10 +52,11 @@ Use UTF-8 JSON up to 10 MiB. Dates use `YYYY-MM-DD`. Include only Commander deck
 ### Community data access
 
 - [EDHREC's FAQ](https://edhrec.com/faq) describes the potential-deck denominator and how active filters affect it. [Its terms](https://edhrec.com/terms) restrict automated requests. The FAQ serves as the calculation reference.
+- [Recommander's API](https://recommander.cards/api/) supports personal and non-commercial third-party integrations with attribution and rate limits. It provides live recommendation ranks for both single commanders and pairs.
 - [DeckCheck documents public deck search](https://deckcheck.co/docs/api#permitted-use) with commander pairs, bracket, budget and theme fields. Recommendation use requires express written permission and search requires credentials. Its documented API returns deck records, so an integration would have to aggregate card usage.
 - [Archidekt's developers describe API access without a maintained contract](https://archidekt.com/forum/thread/2832338). [Its published terms](https://archidekt.com/terms) restrict automated requests. Bulk aggregation would need explicit permission and a supported data contract.
 
-An approved source that can supply representative community cohorts with the necessary metadata remains open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280). The repository includes synthetic test cohorts.
+An approved source that can supply representative community cohorts with the metadata needed to compute inclusion and deck totals remains open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280). The repository includes synthetic test cohorts.
 
 ## Booster set overlap (#268)
 

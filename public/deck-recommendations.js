@@ -1,4 +1,4 @@
-import { BRACKETS, zoneFor } from './core.js';
+import { BRACKETS, cardTypes as typesFor, isBasicLand, parseEuroQuote, rulesIdentity, zoneFor } from './core.js';
 import { esc, money } from './view-utils.js';
 
 const cardTypes = ['Artifact', 'Battle', 'Creature', 'Enchantment', 'Instant', 'Kindred', 'Land', 'Planeswalker', 'Sorcery'];
@@ -105,10 +105,48 @@ function filterSelect(key, label, options, value) {
     `<option value="${esc(id)}"${id === value ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`;
 }
 
-export function recommendationsPanel(deck, snapshot, filters, status) {
+const typeSelect = value => filterSelect('type', 'Card type', [['', 'Top cards'], ...cardTypes.map(name => [name, name])], value);
+
+export function recommendationsPanel(deck, snapshot, filters, status, { source = 'snapshot', live = {} } = {}) {
   const commander = recommendationCommander(deck);
   if (!commander.key) return `<p class="hint">${commander.message}</p>`;
-  const scope = esc(commander.names.join(' + '));
+  const sourceSelect = filterSelect('source', 'Source', [['live', 'Live recommendations'], ['snapshot', 'Usage snapshot']], source);
+  return `<section class="recommendations"><h2>${esc(commander.names.join(' + '))}</h2>
+    <div class="editor-controls recommendations-source">${sourceSelect}</div>
+    ${source === 'live' ? liveRecommendations(deck, live, filters) : snapshotRecommendations(commander.key, snapshot, filters, status)}</section>`;
+}
+
+function liveRecommendations(deck, live, filters) {
+  const source = `<p class="hint">Ranked for this commander selection by <a href="https://recommander.cards/" target="_blank" rel="noreferrer">Recommander</a> using public Commander decks.</p>`;
+  const retry = `<button id="recommendation-retry" class="secondary" type="button">Retry recommendations</button>`;
+  if (live.error) return `${source}<p class="hint" role="status">${esc(live.error)}</p>${retry}`;
+  if (!live.result) return `${source}<p class="hint" role="status">Loading recommendations…</p>`;
+
+  const playing = deck.cards.filter(entry => ['main', 'command'].includes(zoneFor(entry)));
+  const usedNames = new Set(playing.map(({ card }) => canonical(card.name)));
+  const usedIds = new Set(playing.map(({ card }) => rulesIdentity(card)?.toLowerCase()).filter(Boolean));
+  const pool = live.result.recommendations.filter(({ oracleId, name, card }) => !usedIds.has(oracleId) &&
+    !usedNames.has(canonical(card?.name ?? name)) && !usedNames.has(canonical(name)) &&
+    (!card || (!isBasicLand(card) && card.legalities?.commander === 'legal')));
+  const prices = pool.map(entry => ({ ...entry, cents: parseEuroQuote(entry.card?.prices?.usd) }));
+  const cards = prices.filter(({ card, cents }) => (!filters.type || card && typesFor(card).includes(filters.type)) &&
+    (!filters.price || cents !== null && cents <= Number(filters.price)));
+  const price = filterSelect('price', 'Card price (USD)', [['', 'Any price'], ...[2, 5, 10, 25].map(amount =>
+    [String(amount * 100), money(amount * 100, 'USD') + ' or less'])], filters.price);
+  const controls = `<div class="editor-controls recommendations-filters">${typeSelect(filters.type)}${price}</div>`;
+  const message = live.result.detailsUnavailable ? `<p class="hint" role="status">Scryfall card details are temporarily unavailable.</p>${retry}` :
+    pool.some(({ card }) => !card) ? '<p class="hint">Some recommendations have no matching Scryfall card details.</p>' : '';
+  if (!cards.length) return `${source}${controls}${message}<p class="hint" role="status">${pool.length ? 'No recommendations match these filters.' : 'No new recommendations for this commander selection.'}</p>`;
+  return `${source}${controls}${message}<p class="hint" role="status">${integer.format(cards.length)} ${cards.length === 1 ? 'recommendation' : 'recommendations'} · Scryfall nonfoil prices</p>
+    <table class="recommendations-table live-recommendations-table" aria-label="Ranked recommendations">
+      <thead><tr><th scope="col">Rank</th><th scope="col">Card</th><th scope="col">Price (USD)</th></tr></thead>
+      <tbody>${cards.map(({ card, name, rank, cents }) => `<tr><td>${integer.format(rank)}</td><th scope="row">${card?.id ?
+        `<button class="text-button" type="button" data-inspect="${esc(card.id)}">${esc(card.name)}</button>` : esc(name)}</th>
+        <td>${cents === null ? 'No quote' : money(cents, 'USD')}</td></tr>`).join('')}</tbody>
+    </table>`;
+}
+
+function snapshotRecommendations(key, snapshot, filters, status) {
   const file = `<button id="recommendation-choose" class="secondary" type="button">${snapshot ? 'Replace snapshot' : 'Load snapshot'}</button>
     <input id="recommendation-file" type="file" accept=".json,application/json" hidden>`;
   const loading = status.loading ? 'Reading recommendation snapshot…' : '';
@@ -116,23 +154,22 @@ export function recommendationsPanel(deck, snapshot, filters, status) {
     (snapshot ? ' The previous snapshot is still displayed.' : '') : '';
   const feedback = `<div role="status">${loading || error ? `<p class="hint">${loading || error}</p>` : ''}</div>`;
   if (!snapshot) {
-    return `<h2>${scope}</h2><p class="hint">Load a recommendation snapshot to see card usage for this commander.</p>${file}${feedback}`;
+    return `<p class="hint">Load a recommendation snapshot to see card usage for this commander.</p>${file}${feedback}`;
   }
-  const { matches, total, tags, cards } = rankRecommendations(snapshot, commander.key, filters);
+  const { matches, total, tags, cards } = rankRecommendations(snapshot, key, filters);
   const stale = snapshot.expiresOn < new Date().toISOString().slice(0, 10);
-  const summary = `<h2>${scope}</h2><p class="hint">${esc(snapshot.source)} · USD prices as of ${snapshot.asOf}${stale ? ' · Snapshot out of date' : ''}</p>`;
+  const summary = `<p class="hint">${esc(snapshot.source)} · USD prices as of ${snapshot.asOf}${stale ? ' · Snapshot out of date' : ''}</p>`;
   if (!matches) return `${summary}${file}${feedback}<p class="hint">This snapshot has no decks for this commander selection.</p>`;
   const bracket = filterSelect('bracket', 'Bracket', [['', 'Any bracket'], ...Object.entries(BRACKETS)], filters.bracket);
   const budget = filterSelect('budget', 'Deck budget (USD)', [['', 'Any budget'], ...[50, 100, 250, 500].map(amount =>
     [String(amount * 100), money(amount * 100, 'USD') + ' or less'])], filters.budget);
   const tag = filterSelect('tag', 'Theme', [['', 'Any theme'], ...tags.map(([name, count]) =>
     [name, `${name} (${integer.format(count)})`])], filters.tag);
-  const type = filterSelect('type', 'Card type', [['', 'Top cards'], ...cardTypes.map(name => [name, name])], filters.type);
-  const controls = `<div class="editor-controls recommendations-filters">${bracket}${budget}${tag}${type}</div>`;
+  const controls = `<div class="editor-controls recommendations-filters">${bracket}${budget}${tag}${typeSelect(filters.type)}</div>`;
   const count = `<p class="hint" role="status">${integer.format(total)} matching ${total === 1 ? 'deck' : 'decks'}${cards.length > 50 ? ' · Showing the first 50 cards' : ''}</p>`;
   const results = !cards.length ? `<p class="hint">${total ? 'No cards match this view.' : 'No decks match these filters.'}</p>` :
     `<table class="recommendations-table" aria-label="Ranked card usage"><thead><tr><th scope="col">Rank</th><th scope="col">Card</th><th scope="col">Decks</th><th scope="col">Inclusion</th><th scope="col">Price</th></tr></thead><tbody>${
       cards.slice(0, 50).map(card => `<tr><td>${integer.format(card.rank)}</td><th scope="row">${esc(card.name)}</th><td>${integer.format(card.count)}</td><td>${percentage.format(card.inclusion)}<small>of ${integer.format(card.eligible)}</small></td><td>${card.priceUsdCents === null ? 'No quote' : money(card.priceUsdCents, 'USD')}</td></tr>`).join('')
     }</tbody></table>`;
-  return `<section class="recommendations">${summary}${file}${feedback}${controls}${count}${results}</section>`;
+  return `${summary}${file}${feedback}${controls}${count}${results}`;
 }
