@@ -8,55 +8,19 @@ Text-deck copy buttons and menus have at least 44×44px hit areas at narrow widt
 
 ## Deck Recommendations (#280)
 
-Open a Commander deck and select **Deck Recommendations** beside **Cards**. The tab loads live recommendations for the exact Command zone selection. Arcana sends only one or two commander names to [Recommander's public API](https://recommander.cards/api/). It keeps the community recommendation order and resolves the first 75 results by Oracle ID in one Scryfall collection request. Cards already in Main deck or Command zone, known non-Commander cards and basic lands are omitted. Card type and the maximum nonfoil USD quote filter the returned list without changing rank. A card with Scryfall details opens the existing card dialog. Missing quotes and unavailable sources have explicit states.
+Open a Commander deck and select **Deck Recommendations** beside **Cards**. The tab automatically requests live recommendations for the exact Command zone selection. Arcana sends only one or two commander names to [Recommander's public API](https://recommander.cards/api/) and caches the result for five minutes on the local server. A deck or commander change resets filters and retains the selected view during the session. Earlier responses cannot replace another deck's display.
 
-Live rank follows Recommander's recommendation model, which uses public Commander decklists. The API does not expose bracket, deck budget, theme cohorts or inclusion counts. Arcana caches the ranks for five minutes on the local server and honors Recommander's retry window. Switch decks, reload or retry an unavailable result to request recommendations again. Deck changes reset the filters, and earlier responses cannot replace results for the current selection.
+The tab displays the provider's full ranked response, up to 200 candidates. Arcana resolves results by Scryfall Oracle ID in batches of up to 75. Known non-Commander cards and basic lands are omitted. Cards with missing Scryfall details retain their scores and names. The default sort uses Recommander's numeric relevance score. Card name, type and nonfoil USD price have separate sorts. Filter by type or maximum nonfoil USD quote. The numbered positions describe the current filtered, sorted results.
 
-### Usage snapshot
-
-Select **Usage snapshot** in **Source** to read a local JSON cohort for the exact Command zone selection. Pairs are unordered and have their own cohort. Missing commanders, other formats and unmatched snapshots have distinct states. The file stays in browser memory until a valid replacement or page reload. A failed replacement leaves the previous snapshot visible. This view makes no snapshot data requests and does not add the file to workspace exports. Viewing either source makes no changes to deck records.
-
-The bracket filter uses the snapshot's bracket labels from 1 to 5. Budget is an inclusive cap on the snapshot's total USD deck price. Unknown totals count in Any budget. Tag counts use the selected bracket and budget, before applying the theme or card type. Each card contributes once per deck. The denominator for a card includes matching decks updated on or after the card's first availability date. The snapshot producer must ensure those decks can legally run the card given their commander selection. Results sort by inclusion percentage descending, then by deck count descending, then by English card name. Card type retains these ranks and can include a card in several views. Each view shows up to 50 cards. A missing quote appears as No quote.
-
-The panel shows the source label and snapshot date. The snapshot is current through its declared expiration date in UTC. Refresh by loading a replacement snapshot. Community coverage and price freshness depend on the supplied data.
-
-### Snapshot format
-
-Use UTF-8 JSON up to 10 MiB. Dates use `YYYY-MM-DD`. Include only Commander decks from a source you have permission to reuse, with stable unique deck IDs and up to two canonical English commander names. Use canonical English main-deck card names, including both faces where applicable. Name matching ignores case and outer whitespace. Provide the strategy tag labels and bracket at snapshot time. Where the source lacks a bracket or price, use `null`. Prices are nonnegative integer USD cents. Card metadata supplies the applicable card categories and the first known availability date. Use the same price basis throughout a snapshot.
-
-```json
-{
-  "version": 1,
-  "source": "Synthetic example",
-  "asOf": "2026-12-03",
-  "expiresOn": "2026-12-10",
-  "cards": {
-    "Cultivate": {
-      "types": ["Sorcery"],
-      "priceUsdCents": null,
-      "availableOn": "2010-07-16"
-    }
-  },
-  "decks": [{
-    "id": "example-1",
-    "commanders": ["Ghalta, Primal Hunger"],
-    "bracket": 2,
-    "priceUsdCents": 5000,
-    "tags": ["Ramp"],
-    "updatedOn": "2026-12-01",
-    "cards": ["Cultivate"]
-  }]
-}
-```
+Use **Text list** or **Card images**. On wider screens, the list previews complete card images in a reserved area on pointer hover or keyboard focus. Narrow touch screens use the same card details dialog on tap. The plus adds one nonfoil copy to Main deck using the Quick add transaction. A foil-only printing opens the existing finish picker. Cards already in Main deck or Command zone stay visible as **In deck**. Maybeboard and Sideboard copies are outside that state. An unavailable quote, partial card details or provider failure has a visible state.
 
 ### Community data access
 
-- [EDHREC's FAQ](https://edhrec.com/faq) describes the potential-deck denominator and how active filters affect it. [Its terms](https://edhrec.com/terms) restrict automated requests. The FAQ serves as the calculation reference.
-- [Recommander's API](https://recommander.cards/api/) supports personal and non-commercial third-party integrations with attribution and rate limits. It provides live recommendation ranks for both single commanders and pairs.
-- [DeckCheck documents public deck search](https://deckcheck.co/docs/api#permitted-use) with commander pairs, bracket, budget and theme fields. Recommendation use requires express written permission and search requires credentials. Its documented API returns deck records, so an integration would have to aggregate card usage.
-- [Archidekt's developers describe API access without a maintained contract](https://archidekt.com/forum/thread/2832338). [Its published terms](https://archidekt.com/terms) restrict automated requests. Bulk aggregation would need explicit permission and a supported data contract.
+- [Recommander's API](https://recommander.cards/api/) supplies scores from its public Commander model, with personal and non-commercial integration terms, attribution and rate limits. Its documentation allows the public model to use a subset of the provider's data. The API response contains no inclusion denominators, deck counts or theme cohorts. The source link opens the relevant public card statistics page for a single commander with a known Oracle ID.
+- [EDHREC's FAQ](https://edhrec.com/faq) describes inclusion denominators and deck themes. EDHREC reports using a [two-year deck window](https://edhrec.com/articles/a-statistical-look-at-almost-a-year-in-commander-2025?pubDate=20260201), and its [terms](https://edhrec.com/terms) restrict automated requests. The sites report independent Karona cohorts. Their public material does not identify which decklists account for the difference.
+- [DeckCheck](https://deckcheck.co/docs/api#permitted-use) documents deck search with commander and theme metadata. It requires credentials and express permission for recommendation use. MTGDB documents an EDHREC mirror, but its API did not return Karona data during verification and its [source license page](https://mtgdb.org/legal) does not identify a downstream EDHREC reuse grant.
 
-An approved source that can supply representative community cohorts with the metadata needed to compute inclusion and deck totals remains open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280). The repository includes synthetic test cohorts.
+A supported live source for inclusion percentages, counts and deck-theme filters remains open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280).
 
 ## Booster set overlap (#268)
 

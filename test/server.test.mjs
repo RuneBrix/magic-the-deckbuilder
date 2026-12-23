@@ -35,11 +35,14 @@ test('server serves the app, rejects traversal and validates API requests', asyn
   } finally { child.kill(); }
 });
 
-test('recommendations proxy uses the documented pair request and preserves rank after Oracle ID lookup', async () => {
+test('recommendations proxy preserves scores by Oracle ID and resolves more than one Scryfall batch', async () => {
   const first = '00000000-0000-4000-8000-000000000001';
   const second = '00000000-0000-4000-8000-000000000002';
   const missing = '00000000-0000-4000-8000-000000000003';
-  const stub = `let matches = 0;
+  const stub = `let matches = 0, collectionCalls = 0;
+    const wide = Array.from({length: 200}, (_, index) => ({
+      oracle_id: '00000000-0000-4000-8000-' + String(index + 101).padStart(12, '0'), name: 'Card ' + index, score: 200 - index,
+    }));
     globalThis.fetch = async (url, options) => {
       const request = JSON.parse(options.body);
       if (url === 'https://api.recommander.cards/public-release/api/decks/recommend/top') {
@@ -47,12 +50,19 @@ test('recommendations proxy uses the documented pair request and preserves rank 
         if (request.commander === 'Unknown') return new Response(JSON.stringify({ result_code: 'error_invalid_cards' }), { status: 400 });
         if (request.commander === 'Busy') return new Response(null, { status: 429, headers: { 'Retry-After': '120' } });
         if (request.commander === 'Fallback') return Response.json({ result_code: 'success', data: { recommendations: [{ oracle_id: '${missing}', name: 'Unquoted', score: 1 }] } });
+        if (request.commander === 'Wide') return Response.json({ result_code: 'success', data: { recommendations: wide } });
         if (++matches !== 1 || JSON.stringify(request) !== JSON.stringify({ card_format: 'name', commander: 'Leader', partner: 'Partner' })) throw Error('Unexpected recommendation request');
         return Response.json({ result_code: 'success', data: { recommendations: [
           { oracle_id: '${first}', name: 'First', score: 2 }, { oracle_id: '${second}', name: 'Second', score: 1 },
         ] } });
       }
       if (url === 'https://api.scryfall.com/cards/collection' && request.identifiers[0].oracle_id === '${missing}') return Response.json({}, { status: 502 });
+      if (request.identifiers?.[0]?.oracle_id >= wide[0].oracle_id) {
+        const start = collectionCalls++ * 75;
+        if (url !== 'https://api.scryfall.com/cards/collection' || JSON.stringify(request.identifiers) !== JSON.stringify(wide.slice(start, start + 75).map(({oracle_id}) => ({oracle_id})))) throw Error('Unexpected collection batch');
+        if (start === 75) return Response.json({}, { status: 502 });
+        return Response.json({ data: request.identifiers.map(({ oracle_id }) => ({ oracle_id, id: 'printing-' + oracle_id })) });
+      }
       if (url !== 'https://api.scryfall.com/cards/collection' || JSON.stringify(request) !== JSON.stringify({ identifiers: [{ oracle_id: '${first}' }, { oracle_id: '${second}' }] })) throw Error('Unexpected card metadata request');
       return Response.json({ data: [{ id: 'later', oracle_id: '${second}' }, { id: 'earlier', oracle_id: '${first}' }] });
     }; await import('./server.mjs');`;
@@ -68,11 +78,19 @@ test('recommendations proxy uses the documented pair request and preserves rank 
       const response = await recommend(names);
       assert.equal(response.status, 200);
       const { recommendations } = await response.json();
-      assert.deepEqual(recommendations.map(({ name, rank, card }) => [name, rank, card.id]), [['First', 1, 'earlier'], ['Second', 2, 'later']]);
+      assert.deepEqual(recommendations.map(({ name, score, card }) => [name, score, card.id]), [['First', 2, 'earlier'], ['Second', 1, 'later']]);
     }
     const partial = await recommend(['Fallback']);
     assert.equal(partial.status, 200);
-    assert.deepEqual(await partial.json(), { recommendations: [{ name: 'Unquoted', rank: 1, oracleId: missing }], detailsUnavailable: true });
+    assert.deepEqual(await partial.json(), { recommendations: [{ name: 'Unquoted', score: 1, oracleId: missing }], detailsUnavailable: true });
+    const wide = await (await recommend(['Wide'])).json();
+    assert.equal(wide.recommendations.length, 200);
+    assert.equal(wide.detailsUnavailable, true);
+    assert.equal(wide.recommendations[74].score, 126);
+    assert.equal(wide.recommendations[75].card, undefined);
+    assert.equal(wide.recommendations[149].card, undefined);
+    assert.ok(wide.recommendations[150].card);
+    assert.ok(wide.recommendations[199].card);
     assert.equal((await recommend(['Unknown'])).status, 422);
     const busy = await recommend(['Busy']);
     assert.equal(busy.status, 429);
