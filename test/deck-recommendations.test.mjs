@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
-import { communityInclusion, recommendationCommander, recommendationInDeck, recommendationsPanel, visibleRecommendations } from '../public/deck-recommendations.js';
+import { recommendationCommander, recommendationInDeck, recommendationsPanel, visibleRecommendations } from '../public/deck-recommendations.js';
 import { editorCard, editorDeck, workspace } from '../test-support/workspace.mjs';
 
 test('opening Recommendations requests only commander names and ignores a late response from another deck', async () => {
@@ -55,22 +55,6 @@ test('scores are ordered by the provider value and displayed positions follow th
   const maybeboard = editorDeck();
   maybeboard.cards[1].zone = 'maybeboard';
   assert.equal(recommendationInDeck(maybeboard, entries[0]), false);
-});
-
-test('published themes narrow the denominator and count each card once per deck', () => {
-  const community = { decks: [
-    { tags: ['tokens', 'tokens'], cards: [['a'], ['a'], ['b']] },
-    { tags: ['tokens', 'auras'], cards: [['a']] },
-    { tags: ['auras'], cards: [['b']] },
-  ] };
-  const usage = communityInclusion(community, 'tokens');
-  assert.equal(usage.total, 2);
-  assert.deepEqual([...usage.tags], [['tokens', 2], ['auras', 2]]);
-  const entries = [{ name: 'A', oracleId: 'a', score: 1 }, { name: 'B', oracleId: 'b', score: 9 }, { name: 'C', oracleId: 'c', score: 8 }];
-  assert.deepEqual(visibleRecommendations(entries, { deckTheme: 'tokens', sort: 'inclusion' }, usage).map(row => [row.oracleId, row.uses]), [['a', 2], ['b', 1]]);
-  const card = { ...editorCard('a', 'Enchantment — Aura'), oracle_text: 'Enchanted creature is goaded.' };
-  assert.equal(visibleRecommendations([{ ...entries[0], card }, entries[1]], { cardTheme: 'combat' }).length, 1);
-  assert.equal(visibleRecommendations([{ ...entries[0], card }, entries[1]], { cardTheme: 'auras' }).length, 1);
 });
 
 test('selects unordered commander pairs and distinguishes missing commanders and formats', () => {

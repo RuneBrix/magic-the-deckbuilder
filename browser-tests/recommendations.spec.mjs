@@ -16,28 +16,6 @@ async function openRecommendations(page) {
   return page.getByRole('tabpanel', { name: 'Deck Recommendations' });
 }
 
-test('Deck Recommendations filters published themes and shows the matching inclusion count', async ({ page }) => {
-  await prepareApp(page);
-  await page.route('**/api/deck-recommendations', route => route.fulfill({ json: {
-    recommendations: [creature, spell].map(card => ({ oracleId: card.oracle_id, name: card.name, score: 0.4, card })),
-    community: { total: 2, decks: [
-      { name: 'Aura list', tags: ['auras'], url: 'https://cartheca.com/builder.html?deck=a', cards: [[creature.oracle_id, creature.name]] },
-      { name: 'Hug list', tags: ['group hug'], url: 'https://cartheca.com/builder.html?deck=b', cards: [[spell.oracle_id, spell.name]] },
-    ] },
-  } }));
-  const panel = await openRecommendations(page);
-  const row = panel.getByRole('row', { name: /New recommended creature/ });
-  await expect(row).toContainText('1 of 2 decks');
-  const theme = panel.getByRole('combobox', { name: 'Published deck theme' });
-  await theme.focus();
-  await theme.selectOption('auras');
-  await expect(row).toContainText('100%');
-  await expect(row).toContainText('1 of 1 deck');
-  await expect(panel.getByRole('row', { name: /Another recommended spell/ })).toHaveCount(0);
-  await expect(theme).toBeFocused();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-});
-
 test('Deck Recommendations ranks the live list, previews cards and adds one copy in place', async ({ page, isMobile }, testInfo) => {
   if (!isMobile) await page.setViewportSize({ width: 1600, height: 960 });
   await prepareApp(page);
@@ -51,6 +29,8 @@ test('Deck Recommendations ranks the live list, previews cards and adds one copy
   });
   const panel = await openRecommendations(page);
   await expect(panel.getByRole('link', { name: 'Recommander' })).toBeVisible();
+  await expect(panel.getByRole('combobox', { name: /theme/i })).toHaveCount(0);
+  await expect(panel.getByRole('columnheader', { name: /inclusion/i })).toHaveCount(0);
   const creatureRow = panel.getByRole('row', { name: /New recommended creature/ });
   const spellRow = panel.getByRole('row', { name: /Another recommended spell/ });
   await expect(creatureRow).toContainText('0.6');

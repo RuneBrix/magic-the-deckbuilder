@@ -5,8 +5,7 @@ import path from 'node:path';
 import { createScryfallClient } from './scryfall-client.mjs';
 import { createSpellbookClient, parseComboDeck } from './spellbook-client.mjs';
 import { createBoosterSetLoader } from './booster-sets.mjs';
-import { createRecommanderClient, parseRecommendationCommanders, resolveRecommendationCards } from './recommander-client.mjs';
-import { createCarthecaClient } from './cartheca-client.mjs';
+import { createRecommanderClient, parseRecommendationCommanders } from './recommander-client.mjs';
 import { MAX_PRINTING_PAGES, ORACLE_ID, PRINTING_BATCH_SIZE } from './public/printing-scan.js';
 
 const root = path.resolve(fileURLToPath(new URL('./public/', import.meta.url)));
@@ -14,29 +13,6 @@ const scryfall = createScryfallClient();
 const findCombos = createSpellbookClient();
 const boosterSets = createBoosterSetLoader();
 const recommendCards = createRecommanderClient({ scryfall });
-const communityUsage = createCarthecaClient();
-
-async function deckRecommendations(commanders) {
-  const [scores, usage] = await Promise.allSettled([recommendCards(commanders), communityUsage(commanders)]);
-  const community = usage.status === 'fulfilled' ? usage.value : null;
-  if (scores.status === 'rejected' && !community?.decks.length) throw scores.reason;
-  const result = scores.status === 'fulfilled' ? scores.value : { recommendations: [], scoresUnavailable: true };
-  if (!community?.decks.length) return { ...result, community };
-
-  const known = new Set(result.recommendations.map(entry => entry.oracleId));
-  const extra = new Map();
-  for (const deck of community.decks) for (const [oracleId, name] of deck.cards) {
-    if (known.has(oracleId)) continue;
-    if (!extra.has(oracleId)) extra.set(oracleId, { oracleId, name, count: 0 });
-    extra.get(oracleId).count++;
-  }
-  const additional = [...extra.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name, 'en'));
-  const candidates = additional.slice(0, 200).map(({ oracleId, name }) => ({ oracleId, name }));
-  const resolved = await resolveRecommendationCards(scryfall, candidates);
-  return { ...result, community, usageLimited: additional.length > candidates.length,
-    detailsUnavailable: Boolean(result.detailsUnavailable || resolved.detailsUnavailable),
-    recommendations: [...result.recommendations, ...resolved.recommendations] };
-}
 
 async function scanPrintings(search) {
   const ids = (search.get('oracles') ?? '').toLowerCase().split(',');
@@ -134,7 +110,7 @@ export const server = createServer(async (req, res) => {
       } else if (url.pathname === '/api/deck-recommendations' && req.method === 'POST') {
         res.setHeader('Cache-Control', 'no-store');
         if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw Object.assign(Error('Expected a JSON request.'), { status: 415 });
-        data = await deckRecommendations(parseRecommendationCommanders(await readApiJson(req, 4096, 'Commander lookup is too large.')));
+        data = await recommendCards(parseRecommendationCommanders(await readApiJson(req, 4096, 'Commander lookup is too large.')));
       } else if (url.pathname === '/api/commander-combos' && req.method === 'POST') {
         res.setHeader('Cache-Control', 'no-store');
         if (req.headers['content-type']?.split(';')[0] !== 'application/json') throw Object.assign(Error('Expected a JSON request.'), { status: 415 });

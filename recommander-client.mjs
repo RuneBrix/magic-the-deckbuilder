@@ -55,7 +55,22 @@ export function createRecommanderClient({ scryfall, fetchImpl = fetch, now = Dat
     return [...ranks.values()];
   }
 
-  function addCardDetails(ranks) { return resolveRecommendationCards(scryfall, ranks); }
+  async function addCardDetails(ranks) {
+    const cards = new Map();
+    let detailsUnavailable = false;
+    for (let offset = 0; offset < ranks.length; offset += collectionLimit) {
+      const identifiers = ranks.slice(offset, offset + collectionLimit).map(({ oracleId }) => ({ oracle_id: oracleId }));
+      try {
+        const { data } = await scryfall('/cards/collection', { identifiers });
+        for (const card of data) {
+          const id = rulesIdentity(card);
+          const identities = id ? [id] : (card.card_faces ?? []).flatMap(face => face.oracle_id ? [face.oracle_id] : []);
+          for (const identity of identities) cards.set(identity.toLowerCase(), card);
+        }
+      } catch { detailsUnavailable = true; }
+    }
+    return { recommendations: ranks.map(rank => ({ ...rank, card: cards.get(rank.oracleId) })), ...(detailsUnavailable ? { detailsUnavailable } : {}) };
+  }
 
   return async function recommendations(commanders) {
     const key = JSON.stringify(commanders.map(name => name.toLowerCase()).sort());
@@ -73,21 +88,4 @@ export function createRecommanderClient({ scryfall, fetchImpl = fetch, now = Dat
     try { return await request; }
     finally { pending.delete(key); }
   };
-}
-
-export async function resolveRecommendationCards(scryfall, ranks) {
-  const cards = new Map();
-  let detailsUnavailable = false;
-  for (let offset = 0; offset < ranks.length; offset += collectionLimit) {
-    const identifiers = ranks.slice(offset, offset + collectionLimit).map(({ oracleId }) => ({ oracle_id: oracleId }));
-    try {
-      const { data } = await scryfall('/cards/collection', { identifiers });
-      for (const card of data) {
-        const id = rulesIdentity(card);
-        const identities = id ? [id] : (card.card_faces ?? []).flatMap(face => face.oracle_id ? [face.oracle_id] : []);
-        for (const identity of identities) cards.set(identity.toLowerCase(), card);
-      }
-    } catch { detailsUnavailable = true; }
-  }
-  return { recommendations: ranks.map(rank => ({ ...rank, card: cards.get(rank.oracleId) })), ...(detailsUnavailable ? { detailsUnavailable } : {}) };
 }
