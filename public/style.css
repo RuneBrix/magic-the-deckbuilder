@@ -1342,7 +1342,13 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 .recommendations-table th:nth-child(2){text-align:left}
 .recommendations-table thead th:first-child{width:clamp(2rem,4vw,3.5rem)}
 .recommendations-table thead th:nth-child(3){width:clamp(3.55rem,8vw,7.25rem)}
-.recommendations-table thead th:nth-child(4){width:clamp(3.8rem,9vw,7.5rem)}
+.recommendations-table .recommendation-price{width:clamp(3.8rem,9vw,7.5rem)}
+.recommendations-table .recommendation-inclusion{width:clamp(3.65rem,9vw,7.5rem)}
+.recommendation-inclusion-inline{display:none}
+@media(max-width:680px){
+  .recommendations-table .recommendation-inclusion{display:none}
+  .recommendation-inclusion-inline{display:block;color:var(--muted);font-size:.75rem;font-weight:400}
+}
 .recommendations-table thead th:last-child{width:clamp(3.4rem,8vw,7rem)}
 .recommendations-table small{display:block;color:var(--muted)}
 .recommendations-table th small{font-weight:400}

@@ -2,6 +2,7 @@
 
 ## Deck Recommendations — 2026-12-03
 
+- Filter recommendations by card theme. When Cartheca has published decks for the commander selection, filter by their deck tags and rank cards by sample inclusion with deck counts (#280).
 - Open Deck Recommendations beside Cards for live suggestions for the selected commander or pair. Switch between a responsive text list with card previews and an image grid. See Recommander scores, sort and filter the full response, and add cards from the results. Playing cards already in the deck remain marked **In deck** (#280).
 
 ## Basic-land optimizer — 2026-12-01

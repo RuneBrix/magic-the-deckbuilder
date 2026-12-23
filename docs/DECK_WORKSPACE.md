@@ -12,6 +12,10 @@ Open a Commander deck and select **Deck Recommendations** beside **Cards**. The 
 
 The tab displays the provider's full ranked response, up to 200 candidates. Arcana resolves results by Scryfall Oracle ID in batches of up to 75. Known non-Commander cards and basic lands are omitted. Cards with missing Scryfall details retain their scores and names. The default sort uses Recommander's numeric relevance score. Card name, type and nonfoil USD price have separate sorts. Filter by type or maximum nonfoil USD quote. The numbered positions describe the current filtered, sorted results.
 
+**Published deck theme** uses tags from matching [Cartheca](https://cartheca.com/api.html) decks. Arcana takes up to 12 of the most recently updated matching lists for the exact commander or pair and links those lists in the cohort summary. Selecting a tag filters to cards played by those decks and sorts by inclusion. Inclusion is the share of selected sample decks listing the card in Main deck, counting each card once per deck and excluding the commanders. Arcana can add up to 200 of the most played sample cards beyond Recommander's results. Cohort size and candidate truncation are shown when relevant. The source index and cohort results refresh after 15 minutes on the local server.
+
+**Card theme** filters by Scryfall function tags or card type and rules text. It works for commanders with no Cartheca cohort, including Karona in the verified catalog. It can be combined with a published deck theme when both are available. The card-theme filter leaves the published deck denominator intact.
+
 Use **Text list** or **Card images**. On wider screens, the list previews complete card images in a reserved area on pointer hover or keyboard focus. Narrow touch screens use the same card details dialog on tap. The plus adds one nonfoil copy to Main deck using the Quick add transaction. A foil-only printing opens the existing finish picker. Cards already in Main deck or Command zone stay visible as **In deck**. Maybeboard and Sideboard copies are outside that state. An unavailable quote, partial card details or provider failure has a visible state.
 
 ### Community data access
@@ -20,7 +24,7 @@ Use **Text list** or **Card images**. On wider screens, the list previews comple
 - [EDHREC's FAQ](https://edhrec.com/faq) describes inclusion denominators and deck themes. EDHREC reports using a [two-year deck window](https://edhrec.com/articles/a-statistical-look-at-almost-a-year-in-commander-2025?pubDate=20260201), and its [terms](https://edhrec.com/terms) restrict automated requests. The sites report independent Karona cohorts. Their public material does not identify which decklists account for the difference.
 - [DeckCheck](https://deckcheck.co/docs/api#permitted-use) documents deck search with commander and theme metadata. It requires credentials and express permission for recommendation use. The [December 2026 source check](archive/COMMANDER_USAGE_DATA_RESEARCH_2026-12-23.md) records Karona's coverage and the required fields for a live aggregate feed.
 
-A supported live source for inclusion percentages, counts and deck-theme filters remains open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280).
+Cartheca supplies sample-based inclusion and published theme counts where it has coverage. Broader cohorts, bracket and deck-budget filters, and EDHREC's release-date eligibility rules remain open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280).
 
 ## Booster set overlap (#268)
 

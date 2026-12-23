@@ -82,7 +82,7 @@ test('recommendations proxy preserves scores by Oracle ID and resolves more than
     }
     const partial = await recommend(['Fallback']);
     assert.equal(partial.status, 200);
-    assert.deepEqual(await partial.json(), { recommendations: [{ name: 'Unquoted', score: 1, oracleId: missing }], detailsUnavailable: true });
+    assert.deepEqual(await partial.json(), { recommendations: [{ name: 'Unquoted', score: 1, oracleId: missing }], detailsUnavailable: true, community: null });
     const wide = await (await recommend(['Wide'])).json();
     assert.equal(wide.recommendations.length, 200);
     assert.equal(wide.detailsUnavailable, true);

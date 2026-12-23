@@ -2688,9 +2688,10 @@ function bind() {
     liveRecommendation = undefined;
     render();
   });
-  for (const key of ['view', 'sort', 'type', 'price']) {
+  for (const key of ['view', 'sort', 'type', 'price', 'deckTheme', 'cardTheme']) {
     $('#recommendation-' + key)?.addEventListener('change', event => {
       recommendationFilters[key] = event.target.value;
+      if (key === 'deckTheme' && event.target.value) recommendationFilters.sort = 'inclusion';
       render();
     });
   }
