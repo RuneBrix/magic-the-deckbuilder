@@ -1330,6 +1330,49 @@ html{scroll-padding-top:calc(var(--nav-height,60px) + 12px)}
 .buying-cards img,.buying-no-art{display:block;width:100%;height:auto;aspect-ratio:488/680;border-radius:8px;margin-bottom:5px}
 .buying-cards img{object-fit:contain}
 .buying-no-art{display:grid;place-items:center;padding:8px;text-align:center;background:var(--soft);color:var(--muted)}
+.recommendations h2{overflow-wrap:anywhere}
+.recommendations-heading{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 24px;margin-bottom:16px}
+.recommendations-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+.recommendations-filters>label,.recommendations-filters>label:first-child{min-width:0}
+.recommendations-filters select{width:100%;min-height:44px}
+@media(max-width:720px){.recommendations-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.recommendations-table{width:100%;min-width:0;table-layout:fixed;border-collapse:collapse;font-size:.875rem}
+.recommendations-table :is(th,td){padding:7px clamp(4px,1vw,14px);border-bottom:1px solid var(--line);vertical-align:middle;overflow-wrap:anywhere;text-align:right;font-variant-numeric:tabular-nums}
+.recommendations-table thead th{background:var(--surface);color:var(--muted)}
+.recommendations-table th:nth-child(2){text-align:left}
+.recommendations-table thead th:first-child{width:clamp(2rem,4vw,3.5rem)}
+.recommendations-table thead th:nth-child(3){width:clamp(3.55rem,8vw,7.25rem)}
+.recommendations-table thead th:nth-child(4){width:clamp(3.8rem,9vw,7.5rem)}
+.recommendations-table thead th:last-child{width:clamp(3.4rem,8vw,7rem)}
+.recommendations-table small{display:block;color:var(--muted)}
+.recommendations-table th small{font-weight:400}
+.recommendations-table tr:is(:hover,:focus-within){background:var(--soft)}
+.recommendations .text-button{min-height:44px;padding:0;text-align:left;overflow-wrap:anywhere}
+.recommendation-action{display:grid;justify-items:center;min-width:44px}
+.recommendation-action .add-button{width:44px;height:44px}
+.recommendation-action small{color:var(--muted);font-size:.7rem;line-height:1.15;text-align:center}
+.recommendation-action .added{cursor:default}
+.recommendation-preview{min-width:0}
+.recommendation-preview figure>p{margin:0;white-space:pre-line;overflow-wrap:anywhere}
+.recommendation-preview img{max-height:calc(100dvh - var(--nav-height,60px) - 100px)}
+@media(min-width:850px){
+  .recommendations-list-layout{display:grid;grid-template-columns:minmax(0,1fr) clamp(220px,26%,400px);gap:clamp(18px,3vw,40px);align-items:start}
+  .recommendation-preview{display:block;position:sticky;top:calc(var(--nav-height,60px) + 18px);align-self:start;padding:0}
+}
+@media(max-width:849px) and (hover:hover){
+  .recommendations-list-layout:has(tbody tr:hover) .recommendation-preview:not([data-dismissed]){display:block;position:fixed;z-index:6;inset:auto 12px 12px auto;width:min(34vw,220px);padding:6px;background:var(--surface);pointer-events:none;border-radius:9px}
+  .recommendations-list-layout:has(tbody tr:hover) .recommendation-preview[data-edge=top]{top:calc(var(--nav-height,60px) + 10px);bottom:auto}
+  .recommendation-preview figcaption,.recommendation-preview .card-flip{display:none}
+}
+.recommendations-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:22px clamp(10px,2vw,24px)}
+.recommendations-grid .card-tile{display:grid;grid-template-rows:auto 1fr auto}
+.recommendations-grid .card-image-button:hover{transform:none;box-shadow:none}
+.recommendations-grid .card-fallback{padding:10px;overflow-wrap:anywhere}
+.recommendation-caption{display:flex;justify-content:space-between;align-items:flex-start;gap:6px;padding-top:5px}
+.recommendation-caption>.text-button{font-weight:650}
+.recommendations-grid .card-meta{flex-wrap:wrap;font-size:.78rem}
+.recommendations-grid .card-meta span:first-child{white-space:normal;overflow:visible}
+@media(max-width:600px){.recommendations-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(min-width:761px){.buying-sets{position:sticky;top:calc(var(--nav-height) + 12px)}}
 @media(max-width:760px){.buying-results{grid-template-columns:1fr}.buying-sets{max-height:36dvh}}
 .planning-actions{display:flex;flex-wrap:wrap;gap:8px}

@@ -1,5 +1,9 @@
 # Changelog
 
+## Deck Recommendations — 2026-12-03
+
+- Open Deck Recommendations beside Cards for live suggestions for the selected commander or pair. Switch between a responsive text list with card previews and an image grid. See Recommander scores, sort and filter the full response, and add cards from the results. Playing cards already in the deck remain marked **In deck** (#280).
+
 ## Basic-land optimizer — 2026-12-01
 
 - Set a Main deck land target in Statistics, preview how many copies of each basic land to add or remove, and apply the reviewed mix. The proposal accounts for existing mana production and keeps special basics in place (#281).

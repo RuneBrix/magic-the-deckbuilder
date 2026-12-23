@@ -2,9 +2,25 @@
 
 ## Section navigation and touch controls (#158 / #159)
 
-Cards, Statistics, Ownership & costs, Buying and Checks form one keyboard tab stop. Left/Right wrap between sections with automatic activation; Home/End select the first/last section. Each tab controls a stable, labeled panel. Tab enters the active panel, then its controls; Shift+Tab returns through the panel to the selected tab. Pointer and touch select the same sections.
+Cards, Deck Recommendations, Statistics, Ownership & costs, Buying and Checks form one keyboard tab stop. Left/Right wrap between sections with automatic activation; Home/End select the first/last section. Each tab controls a stable, labeled panel. Tab enters the active panel, then its controls; Shift+Tab returns through the panel to the selected tab. Pointer and touch select the same sections.
 
 Text-deck copy buttons and menus have at least 44×44px hit areas at narrow widths and on non-hover/coarse-pointer devices. The quantity column reserves room for both copy controls and their gap. Collection quantity and Edit/Remove controls use the same minimum touch size, while desktop hover layouts retain their compact controls. Browser geometry, accessibility-tree and emulated-touch checks do not establish physical-phone accuracy or real NVDA/browser acceptance.
+
+## Deck Recommendations (#280)
+
+Open a Commander deck and select **Deck Recommendations** beside **Cards**. The tab automatically requests live recommendations for the exact Command zone selection. Arcana sends only one or two commander names to [Recommander's public API](https://recommander.cards/api/) and caches the result for five minutes on the local server. A deck or commander change resets filters and retains the selected view during the session. Earlier responses cannot replace another deck's display.
+
+The tab displays the provider's full ranked response, up to 200 candidates. Arcana resolves results by Scryfall Oracle ID in batches of up to 75. Known non-Commander cards and basic lands are omitted. Cards with missing Scryfall details retain their scores and names. The default sort uses Recommander's numeric relevance score. Card name, type and nonfoil USD price have separate sorts. Filter by type or maximum nonfoil USD quote. The numbered positions describe the current filtered, sorted results.
+
+Use **Text list** or **Card images**. On wider screens, the list previews complete card images in a reserved area on pointer hover or keyboard focus. Narrow touch screens use the same card details dialog on tap. The plus adds one nonfoil copy to Main deck using the Quick add transaction. A foil-only printing opens the existing finish picker. Cards already in Main deck or Command zone stay visible as **In deck**. Maybeboard and Sideboard copies are outside that state. An unavailable quote, partial card details or provider failure has a visible state.
+
+### Community data access
+
+- [Recommander's API](https://recommander.cards/api/) supplies scores from its public Commander model, with personal and non-commercial integration terms, attribution and rate limits. Its documentation allows the public model to use a subset of the provider's data. The API response contains no inclusion denominators, deck counts or theme cohorts. The source link opens the relevant public card statistics page for a single commander with a known Oracle ID.
+- [EDHREC's FAQ](https://edhrec.com/faq) describes inclusion denominators and deck themes. EDHREC reports using a [two-year deck window](https://edhrec.com/articles/a-statistical-look-at-almost-a-year-in-commander-2025?pubDate=20260201), and its [terms](https://edhrec.com/terms) restrict automated requests. The sites report independent Karona cohorts. Their public material does not identify which decklists account for the difference.
+- [DeckCheck](https://deckcheck.co/docs/api#permitted-use) documents deck search with commander and theme metadata. It requires credentials and express permission for recommendation use. The [December 2026 source check](archive/COMMANDER_USAGE_DATA_RESEARCH_2026-12-23.md) records Karona's coverage and the required fields for a live aggregate feed.
+
+A supported live source for inclusion percentages, counts and deck-theme filters remains open in [#280](https://github.com/RuneBrix/magic-the-deckbuilder/issues/280).
 
 ## Booster set overlap (#268)
 
