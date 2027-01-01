@@ -1,5 +1,7 @@
 # Portable workspace files
 
+Desktop stores workspace.json in the Electron user data directory (%APPDATA%/Arcana on Windows). Each synchronous save validates flushed temporary files before replacement and preserves workspace.json.backup from the previous save. Unreadable data blocks writes. Close Arcana and preserve both files before recovering a verified backup as workspace.json. Browser storage rules below apply to the transfer source.
+
 The confirmed transfer/recovery direction is portable local JSON files (#4); cloud accounts and synchronization are deferred. This contract owns compatibility and preservation. Verify current serialization and save/restore handlers in `public/core.js` and `public/app.js`, with `test/workspace-file.test.mjs` and `test/workspace-storage.test.mjs`.
 
 ## Storage and compatibility

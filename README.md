@@ -1,13 +1,19 @@
 # Arcana — Magic deckbuilder
 
-A dependency-free local web app for building Magic: The Gathering decks alongside Scryfall card discovery. Requires **Node.js 22 or later**. Windows has been checked directly; macOS/Linux automated coverage and manual browser verification are tracked separately below.
+Use the Windows x64 desktop preview or build from source with Node 22.12+ and npm. [Desktop setup and data transfer](docs/STARTUP.md).
 
-## Run
+```sh
+npm ci
+npm start
+npm run make
+```
+
+## Browser transfer and development
 
 For double-click startup, use **Start Arcana.cmd** on Windows after installing Node 22+. A **Start Arcana.command** script is provided for macOS verification. Keep the terminal open; Ctrl+C stops the server. [Startup, prerequisites and verification limits](docs/STARTUP.md).
 
 ```sh
-npm start
+npm run web
 ```
 
 For development and PR inspection, open http://localhost:3000/ in your existing browser/profile. The double-click launcher currently opens http://127.0.0.1:3000; continue using your existing origin for existing decks. No npm install, API key, account, or database is needed. Stop with Ctrl+C. To use another port, set the `PORT` environment variable. The server listens only on your computer. Use the same address each time: `localhost` and `127.0.0.1` have separate browser storage.
@@ -55,7 +61,7 @@ Legality is **partial**, not tournament certification. Modern construction and b
 
 Data and complete card images: [Scryfall](https://scryfall.com/docs/api). Function tag syntax: [Scryfall search reference](https://scryfall.com/docs/syntax). Magic: The Gathering and card artwork © Wizards of the Coast and their respective artists. This is an independent, unofficial project.
 
-See [the roadmap](docs/ROADMAP.md) for future direction and deferred decisions. Local collection ownership and EUR deck planning are implemented; see [Collection workflow](docs/COLLECTION_WORKFLOW.md). Cloud sync and native packaging are deferred.
+See [the roadmap](docs/ROADMAP.md) for future direction and deferred decisions. Local collection ownership and EUR deck planning are implemented; see [Collection workflow](docs/COLLECTION_WORKFLOW.md). Cloud sync is deferred.
 
 ## Platform verification (D05 / #5)
 

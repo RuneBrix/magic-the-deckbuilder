@@ -1,4 +1,21 @@
-# Double-click startup (D08)
+# Arcana desktop preview
+
+Run ArcanaSetup.exe on Windows x64, then open Arcana from Start. The unsigned preview bundles Electron. No Node installation, browser tab or local server is needed. Online lookups and remote images still require a connection. Upgrades are manual. Signing, macOS notarization and clean install and upgrade checks remain open.
+
+## Transfer from the browser
+
+1. In the original browser profile at http://localhost:3000/ use Settings → Save workspace copy. Keep a dated private copy of that JSON and leave the browser data intact. Stop if the 15 MB transfer limit prevents a full export.
+2. In desktop Settings choose Open workspace file, select the JSON and review the counts. Decks are added as independent copies. Select replacement to bring across the exported collection after backing up any desktop inventory. Apply once. Appearance and view preferences start fresh.
+3. Restart, check zones, printings, functions and inventory, then save another complete copy. Keep one authoritative workspace. To roll back after edits, verify a fresh export against the browser version before switching back.
+
+## Development
+
+From this checkout use npm ci and npm start. npm run make produces out/make/squirrel.windows/x64/ArcanaSetup.exe on Windows or a DMG on an Apple Silicon Mac. Test with node scripts/check-desktop.mjs followed by the absolute executable path. Omit the path to test source. Use isolated data for smoke checks.
+
+Browser baseline ddcb9d7 includes live recommendations. Retain the browser transfer path until developer acceptance on both platforms, recovery and upgrade verification.
+
+## Earlier browser startup decision
+
 
 On 1 November 2026 the user selected **easier startup by double-clicking** for [#8](https://github.com/RuneBrix/magic-the-deckbuilder/issues/8). Keep the existing browser/Node architecture and provide small launch scripts. Native desktop packaging is deferred until there is a need beyond startup; no wrapper, installer framework, account or paid service is selected.
 
@@ -6,7 +23,7 @@ On 1 November 2026 the user selected **easier startup by double-clicking** for [
 
 | Option | Startup and installation | Updates and distribution | Decision |
 | --- | --- | --- | --- |
-| Current terminal command | Node 22+ and checkout; run npm start, then open browser. | Update the checkout manually. | Retain for development and fallback. |
+| Current terminal command | Node 22+ and checkout; run npm run web, then open browser. | Update the checkout manually. | Retain for development and fallback. |
 | Double-click launcher | Same Node/checkout prerequisite; Windows .cmd or macOS .command starts the server and asks the OS to open the default browser once ready. | Plain source scripts; update alongside the checkout. | Selected for the stated need. |
 | Standalone native package | Could bundle a runtime and remove Node setup; would need platform-specific builds, installation and lifecycle decisions. | Requires a distribution/signing/update policy and storage-origin migration before a wrapper can be chosen. | Deferred; separate implementation issue if the need changes. |
 
@@ -14,7 +31,7 @@ On 1 November 2026 the user selected **easier startup by double-clicking** for [
 
 Install Node.js 22 or later and make it available on PATH. Keep the complete checkout together, including public/ and scripts/. On Windows, double-click **Start Arcana.cmd**. On macOS, **Start Arcana.command** is provided for verification; a Git checkout retains its executable bit. If an extracted copy is not executable, set its executable permission once (`chmod +x "Start Arcana.command"`). Do not change system execution or security policies to make the script run.
 
-The terminal remains open and owns the server. Keep it open while using Arcana; press Ctrl+C to stop it. The launcher checks the Node version, starts the existing loopback-only server, waits for listening and requests the default browser at `http://127.0.0.1:3000`. If opening fails, use the printed URL manually. CLI fallback: `node scripts/start.mjs --no-open` starts without opening a browser; `--check` checks the Node prerequisite without starting a server. npm start stays available.
+The terminal remains open and owns the server. Keep it open while using Arcana; press Ctrl+C to stop it. The launcher checks the Node version, starts the existing loopback-only server, waits for listening and requests the default browser at `http://127.0.0.1:3000`. If opening fails, use the printed URL manually. CLI fallback: `node scripts/start.mjs --no-open` starts without opening a browser; `--check` checks the Node prerequisite without starting a server. npm run web stays available.
 
 Use the same browser/profile and origin as before. For development/PR review, continue using http://localhost:3000/ in the existing browser/profile, following [DEVELOPMENT.md](DEVELOPMENT.md). The launcher can start the same server while you open that address manually. To deliberately transfer decks between origins, export complete JSON from the old origin and explicitly open it in the new one. Launching does not migrate or erase browser storage. A deliberately configured PORT is honored, but changing it selects a different browser workspace. The launcher never silently falls back to another port. If the selected port is occupied, it exits; stop your own earlier Arcana server or open its address manually. No unknown process is killed or adopted.
 
