@@ -41,7 +41,7 @@ systemTheme.addEventListener('change',()=>{applyTheme();if(view==='settings')syn
 applyTheme();
 let storageError = '';
 let requestedExportSnapshot=null, requestedExportAt='', downloadError='';
-const storedWorkspaceValue = () => localStorage.getItem('arcana.workspace.v2') || localStorage.getItem('arcana.decks.v1');
+const storedWorkspaceValue = () => globalThis.arcana ? globalThis.arcana.readWorkspace() : localStorage.getItem('arcana.workspace.v2') || localStorage.getItem('arcana.decks.v1');
 let decks, collection=[], knownStoredWorkspace;
 try {
   knownStoredWorkspace = storedWorkspaceValue();
@@ -115,7 +115,8 @@ function trackDeck(id) {
 const cardKey = c => c.oracle_id || c.id;
 function writeStoredWorkspace(json) {
   try {
-    localStorage.setItem('arcana.workspace.v2', json);
+    if (globalThis.arcana) globalThis.arcana.saveWorkspace(json);
+    else localStorage.setItem('arcana.workspace.v2', json);
     knownStoredWorkspace = json;
   } catch (error) {
     if (error.name !== 'QuotaExceededError') throw error;
@@ -129,8 +130,11 @@ function save() {
   updateBackupStatus();
   if (storageError) { toast(storageError); return; }
   try { writeStoredWorkspace(JSON.stringify(workspaceFile(decks,collection))); }
-  catch { storageError = 'Browser storage is full or unavailable. Export a JSON backup now to keep your changes.'; toast(storageError); }
+  catch { storageError = globalThis.arcana ? 'Cannot save on this device. Export a JSON backup before closing.' : 'Local storage is full or unavailable. Export a JSON backup now to keep your changes.'; toast(storageError); }
 }
+if (globalThis.arcana) window.addEventListener('beforeunload', event => {
+  if (storageError) { event.preventDefault(); event.returnValue = false; }
+});
 let toastTimer;
 function toast(message) { $('#toast').textContent = message; $('#toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').classList.remove('visible'), 4500); }
 function download(name, content, type) { const url = URL.createObjectURL(new Blob([content], { type })); try { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); } finally { setTimeout(() => URL.revokeObjectURL(url), 1000); } }
@@ -141,7 +145,7 @@ function saveWorkspaceCopy(source=decks,name='arcana-workspace.json') {
     download(name,content,'application/json');
     if(complete){requestedExportSnapshot=JSON.stringify({decks,collection});requestedExportAt=new Date().toLocaleString();}
     downloadError='';updateBackupStatus();
-    toast('JSON download requested. Check your browser downloads and keep a dated copy.');
+    toast('JSON download requested. Check the saved file and keep a dated copy.');
     return true;
   } catch(error) { downloadError='Could not request a JSON download. '+error.message;updateBackupStatus();toast(downloadError);return false; }
 }
@@ -152,18 +156,18 @@ function commitDeckSnapshot(d,staged,{updateTimestamp=true}={}) {
   if(updateTimestamp)staged.updated=new Date().toISOString();
   const content=JSON.stringify(workspaceFile(decks.map(deck=>deck===d?staged:deck),collection));
   try{writeStoredWorkspace(content);}
-  catch{throw Error('Browser storage is full or unavailable. Save a workspace copy or free browser space, then try again.');}
+  catch{throw Error('Local storage is full or unavailable. Save a workspace copy or free storage space, then try again.');}
   Object.assign(d,staged);storageError='';updateBackupStatus();
 }
 function commitNewDeck(d) {
   if(decks.length>=200)throw Error('Maximum 200 decks per workspace.');
   try{writeStoredWorkspace(JSON.stringify(workspaceFile([...decks,d],collection)));}
-  catch{throw Error('Could not save the deck. Workspace unchanged. Save a workspace copy or free browser space, then retry.');}
+  catch{throw Error('Could not save the deck. Workspace unchanged. Save a workspace copy or free storage space, then retry.');}
   decks.push(d);storageError='';updateBackupStatus();
 }
 function commitCollection(next) {
   try { writeStoredWorkspace(JSON.stringify(workspaceFile(decks,next))); }
-  catch { throw Error('Could not save Collection. Free browser space or save a workspace copy, then retry.'); }
+  catch { throw Error('Could not save Collection. Free storage space or save a workspace copy, then retry.'); }
   collection = next;
   storageError = '';
   updateBackupStatus();
@@ -215,7 +219,7 @@ function render() {
   const previousStatistics = statistics ? $('#deck-statistics') : null;
   $('#app').style.setProperty('--tracker-width', tracker.width+'px');
   $('#app').classList.toggle('has-tracker', view==='explore' && Boolean(d) && tracker.visible);
-  $('#app').innerHTML = `<header class="workspace-nav"><a class="brand" href="/" data-view="decks" aria-label="Arcana home — My decks"><span class="brand-mark">${icon('cards',25)}</span>arcana</a><nav aria-label="Main navigation"><button data-view="decks" class="nav-item ${view==='decks'||view==='deck'?'selected':''}" ${view==='deck'?'aria-current="location"':view==='decks'?'aria-current="page"':''}>My decks</button><button data-view="explore" class="nav-item ${view==='explore'?'selected':''}" ${view==='explore'?'aria-current="page"':''}>Search cards</button><button data-view="collection" class="nav-item ${view==='collection'?'selected':''}" ${view==='collection'?'aria-current="page"':''}>Collection</button><button class="nav-item ${view==='settings'?'selected':''}" data-action="settings" ${view==='settings'?'aria-current="page"':''}>Settings</button></nav><span class="local-status">${storageError?'Unsaved changes':'Saved in this browser'}</span><button class="icon-button" data-action="help" aria-label="Help">${icon('book',17)}</button></header>
+  $('#app').innerHTML = `<header class="workspace-nav"><a class="brand" href="/" data-view="decks" aria-label="Arcana home — My decks"><span class="brand-mark">${icon('cards',25)}</span>arcana</a><nav aria-label="Main navigation"><button data-view="decks" class="nav-item ${view==='decks'||view==='deck'?'selected':''}" ${view==='deck'?'aria-current="location"':view==='decks'?'aria-current="page"':''}>My decks</button><button data-view="explore" class="nav-item ${view==='explore'?'selected':''}" ${view==='explore'?'aria-current="page"':''}>Search cards</button><button data-view="collection" class="nav-item ${view==='collection'?'selected':''}" ${view==='collection'?'aria-current="page"':''}>Collection</button><button class="nav-item ${view==='settings'?'selected':''}" data-action="settings" ${view==='settings'?'aria-current="page"':''}>Settings</button></nav><span class="local-status">${storageError?'Unsaved changes':globalThis.arcana?'Saved on this device':'Saved in this browser'}</span><button class="icon-button" data-action="help" aria-label="Help">${icon('book',17)}</button></header>
   <main>${storageError ? `<div class="storage-warning" role="alert">${esc(storageError)} <button data-action="backup">Export backup</button></div>` : ''}${view === 'decks' ? library() : view === 'deck' ? deckWorkspace(d, statistics, previousStatistics) : view==='collection'?collectionPage(collection,collectionOptions):view==='settings'?settingsPage():explorer()}</main>${view === 'explore' && d && tracker.visible ? `<button class="mobile-deck-jump primary" data-action="jump-deck">View tracker · ${esc(d.name)}</button><aside id="deck-tracker" class="deck-panel" aria-label="Tracked deck: ${esc(d.name)}"><div id="tracker-resize" role="separator" tabindex="0" aria-label="Resize deck tracker" aria-orientation="vertical" aria-controls="deck-tracker" aria-valuemin="280" aria-valuemax="480" aria-valuenow="${tracker.width}" aria-valuetext="${tracker.width} pixels, subject to available space" title="Drag to resize. Left widens; Right narrows; Home and End set limits."></div>${deckPanel(d)}</aside>` : ''}`;
   updateStickyHeights();
   stickyObserver?.disconnect();
@@ -1115,7 +1119,7 @@ function collectionImport(){
     progress('Saving collection…');
     try{writeStoredWorkspace(JSON.stringify(workspaceFile(decks,next)));}
     catch(error){
-      if(error.name==='QuotaExceededError')throw Error('Browser storage is full. Save a workspace backup, free browser space or reduce the upload, then retry. Your collection was kept.');
+      if(error.name==='QuotaExceededError')throw Error('Browser storage is full. Save a workspace backup, free storage space or reduce the upload, then retry. Your collection was kept.');
       throw Error('Browser storage is unavailable. Check the browser’s storage settings, then retry. Your collection was kept.');
     }
     applied=true;collection=next;storageError='';updateBackupStatus();closeDialog();render();toast(operationMode==='replace'?'Collection replaced and saved.':'Collection copies added and saved.');
@@ -1133,7 +1137,7 @@ function updateOwnedQuantity(index,value){
   if(qty===lot.qty)return;lot.qty=qty;lot.updatedAt=new Date().toISOString();save();render();
 }
 function clearCollection(){
-  showDialog('<h2>Delete entire collection?</h2><p>This removes all owned-card quantities from this browser. Your decks stay intact. This cannot be undone here; save a workspace copy first if you want to restore it later.</p><button class="secondary" id="clear-collection-backup">Save workspace copy</button><label>Type DELETE to confirm<input id="clear-collection-confirm" autocomplete="off"></label><p id="clear-collection-error" role="alert"></p><div class="settings-actions"><button class="danger" id="clear-collection-apply" disabled>Delete entire collection</button><button class="secondary" id="clear-collection-cancel">Keep collection</button></div>');
+  showDialog('<h2>Delete entire collection?</h2><p>This removes all owned-card quantities from this workspace. Your decks stay intact. This cannot be undone here; save a workspace copy first if you want to restore it later.</p><button class="secondary" id="clear-collection-backup">Save workspace copy</button><label>Type DELETE to confirm<input id="clear-collection-confirm" autocomplete="off"></label><p id="clear-collection-error" role="alert"></p><div class="settings-actions"><button class="danger" id="clear-collection-apply" disabled>Delete entire collection</button><button class="secondary" id="clear-collection-cancel">Keep collection</button></div>');
   $('#clear-collection-backup').onclick=()=>saveWorkspaceCopy();$('#clear-collection-cancel').onclick=()=>closeDialog();
   $('#clear-collection-confirm').oninput=e=>$('#clear-collection-apply').disabled=e.target.value!=='DELETE';
   $('#clear-collection-apply').onclick=()=>{if($('#clear-collection-confirm').value!=='DELETE')return;try{writeStoredWorkspace(JSON.stringify(workspaceFile(decks,[])));collection=[];storageError='';updateBackupStatus();closeDialog();render();toast('Collection deleted. Decks retained.');}catch(error){$('#clear-collection-error').textContent='Collection was not deleted. '+error.message;}};
@@ -2383,7 +2387,7 @@ function duplicateDeck(deck) {
   decks.push(copy);save();render();toast(`${copy.name} created`);
 }
 function deleteDeck(deck) {
-  showDialog(`<h2>Delete ${esc(deck.name)}?</h2><p>This removes only this deck from this browser. Export a JSON backup first to keep a complete copy.</p><div class="workspace-actions"><button id="cancel-delete" class="secondary">Keep deck</button><button id="confirm-delete" class="danger">Delete ${esc(deck.name)}</button></div>`);
+  showDialog(`<h2>Delete ${esc(deck.name)}?</h2><p>This removes only this deck from this workspace. Export a JSON backup first to keep a complete copy.</p><div class="workspace-actions"><button id="cancel-delete" class="secondary">Keep deck</button><button id="confirm-delete" class="danger">Delete ${esc(deck.name)}</button></div>`);
   $('#cancel-delete').onclick=()=>$('#dialog').close();
   $('#confirm-delete').onclick=()=>{decks=decks.filter(d=>d.id!==deck.id);if(active===deck.id){active=decks[0]?.id;if(view==='deck')view='decks';}if(tracker.id===deck.id){tracker.id='';saveTracker();}save();$('#dialog').close();render();$('#library-title')?.focus();toast('Deck deleted');};
   $('#cancel-delete').focus();
@@ -3216,7 +3220,7 @@ function settings() {
 }
 function settingsPage() {
   const destination=settingsReturn==='deck' ? current()?.name||'My decks' : ({decks:'My decks',explore:'Search cards',collection:'Collection'})[settingsReturn]||'My decks';
-  return `<div class="settings-page"><button class="text-button settings-back" data-action="settings-back">Back to ${esc(destination)}</button><header class="page-heading"><h1 id="settings-title" tabindex="-1">Settings</h1></header><section aria-labelledby="appearance-title"><h2 id="appearance-title">Appearance</h2><div class="appearance-controls"><label class="theme-setting">Appearance<select id="theme">${[['light','Light'],['dark','Dark']].map(([v,l])=>`<option value="${v}" ${appearance()===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="theme-setting">Palette<select id="palette">${PALETTES.map(([v,l])=>`<option value="${v}" ${palettes[appearance()]===v?'selected':''}>${l}</option>`).join('')}</select></label></div></section><section class="workspace-files"><h2>Portable workspace files</h2><p>Browser autosave keeps decks, collection and planning settings on this address and device. It does not update downloaded files.</p><p id="backup-status" role="status"></p><p id="backup-download-error" role="alert"></p><p>A file request starts a browser download; check Downloads to confirm it finished. If you cancel or cannot find it, request another copy.</p><div class="settings-actions"><button class="secondary" id="settings-backup">${icon('download',16)} Save workspace copy</button><button class="secondary" id="settings-restore">${icon('upload',16)} Open workspace file…</button></div><details class="backup-help"><summary>Move files and recover decks</summary><p>Save a complete JSON copy, then move it to your other device and use Open workspace file. Opening adds independent deck copies. A complete version 2 file also lets you explicitly keep or replace the current collection; collections are never silently combined.</p><p>An older file restores only deck snapshots and leaves the current collection unchanged. If browser saving fails, keep this page open and save a workspace copy before leaving.</p><p>Once Arcana is running, editing stored cards and opening or saving JSON work offline. Search, text imports, printing lookups, uncached images, legality and price refresh need internet. No account or cloud sync is used; external file-sync conflicts remain yours to resolve.</p></details></section></div>`;
+  return `<div class="settings-page"><button class="text-button settings-back" data-action="settings-back">Back to ${esc(destination)}</button><header class="page-heading"><h1 id="settings-title" tabindex="-1">Settings</h1></header><section aria-labelledby="appearance-title"><h2 id="appearance-title">Appearance</h2><div class="appearance-controls"><label class="theme-setting">Appearance<select id="theme">${[['light','Light'],['dark','Dark']].map(([v,l])=>`<option value="${v}" ${appearance()===v?'selected':''}>${l}</option>`).join('')}</select></label><label class="theme-setting">Palette<select id="palette">${PALETTES.map(([v,l])=>`<option value="${v}" ${palettes[appearance()]===v?'selected':''}>${l}</option>`).join('')}</select></label></div></section><section class="workspace-files"><h2>Portable workspace files</h2><p>Local autosave keeps decks, collection and planning settings on this address and device. It does not update downloaded files.</p><p id="backup-status" role="status"></p><p id="backup-download-error" role="alert"></p><p>Check the saved file before moving or replacing your workspace. If you cancel or cannot find it, request another copy.</p><div class="settings-actions"><button class="secondary" id="settings-backup">${icon('download',16)} Save workspace copy</button><button class="secondary" id="settings-restore">${icon('upload',16)} Open workspace file…</button></div><details class="backup-help"><summary>Move files and recover decks</summary><p>Save a complete JSON copy, then move it to your other device and use Open workspace file. Opening adds independent deck copies. A complete version 2 file also lets you explicitly keep or replace the current collection; collections are never silently combined.</p><p>An older file restores only deck snapshots and leaves the current collection unchanged. If saving fails, keep this page open and save a workspace copy before leaving.</p><p>Once Arcana is running, editing stored cards and opening or saving JSON work offline. Search, text imports, printing lookups, uncached images, legality and price refresh need internet. No account or cloud sync is used; external file-sync conflicts remain yours to resolve.</p></details></section></div>`;
 }
 function syncAppearanceControls() {
   $('#theme').value=appearance();$('#palette').value=palettes[appearance()];
@@ -3846,7 +3850,7 @@ function restore(){
       // Persist the staged copy first: a failed write leaves the live workspace untouched.
       writeStoredWorkspace(JSON.stringify(workspaceFile(next,nextCollection)));
       const first=staged.decks[0]?.id;decks=next;collection=nextCollection;staged=null;apply.disabled=true;storageError='';if(first)active=first;updateBackupStatus();
-      $('#dialog').close();render();toast('Reviewed workspace changes saved in this browser.');
+      $('#dialog').close();render();toast('Reviewed workspace changes saved locally.');
     }catch(error){
       errorNode.textContent='Nothing added. '+error.message+' Retry, save your current workspace, or save the pending import copy.';
       recovery.hidden=false;

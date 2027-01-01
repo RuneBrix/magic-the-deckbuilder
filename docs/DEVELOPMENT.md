@@ -1,6 +1,6 @@
 # Development workflow
 
-Work lives in [GitHub Issues and PRs](https://github.com/RuneBrix/magic-the-deckbuilder). Deliver in `F:/Magic The Deckbuilder`; developer inspection uses the existing browser/profile at **http://localhost:3000/**.
+Work lives in [GitHub Issues and PRs](https://github.com/RuneBrix/magic-the-deckbuilder). Deliver in `F:/Magic The Deckbuilder`; desktop inspection uses an isolated Electron profile. Browser transfer and regression inspection use the existing browser/profile at **http://localhost:3000/**.
 
 ## Feedback to merged change
 
@@ -32,6 +32,8 @@ If these disagree, state the conflict and resolve it within selected scope. An o
 Avoid full app/test dumps, generated catalogs, entire backlogs and historical reports as default context. List issue/PR titles before fetching selected bodies; filter large responses and narrow truncated output. Run independent reads together and keep mutations/dependencies sequential. Keep progress/PR text concise, reuse verification within a batch and report meaningful CI changes rather than unchanged snapshots.
 
 ## Verification and data
+
+For desktop changes, install locked dependencies with `npm ci`, run `node scripts/check-desktop.mjs` and repeat with the absolute packaged executable path after `npm run make`. Use a disposable profile for manual checks. Rebuild before inspecting installer changes. Verify release hashes against the uploaded installer. Keep exports, profiles and build outputs outside Git.
 
 `package.json` owns commands. Prefer `npm run test:agent`: compact results, failures/nonzero status and full logs under ignored `test-results/agent-tests.log`. It runs the native suite without live Scryfall access or package installation. Narrow development checks by file/name:
 
@@ -81,4 +83,4 @@ Keep one authoritative home for each confirmed rule. DESIGN owns interface inten
 
 Keep dated research/decisions in `docs/archive/`, clearly labeled as historical. Preserve unique rationale and source links; archive original proposals after extracting confirmed constraints. Local audit screenshots/logs belong in ignored `test-results/`, not routine context. Keep inferred observations tentative until confirmed by the developer. For the next three comparable UI batches, use existing PR discussion to distinguish missed criteria from changed requirements and note review rounds/time when available.
 
-Use the local TASK_TEMPLATE and selected issue/PR for interrupted work. Local overrides and `.codex/local/` stay excluded. Preserve unique uncommitted work; do not remove temporary worktrees before authorized changes reach this checkout. Skills do not authorize delegation, installation, configuration changes, extra chats or merging. Native packaging, cloud sync and account/model/plugin settings are separate decisions.
+Use the local TASK_TEMPLATE and selected issue/PR for interrupted work. Local overrides and `.codex/local/` stay excluded. Preserve unique uncommitted work; do not remove temporary worktrees before authorized changes reach this checkout. Skills do not authorize delegation, installation, configuration changes, extra chats or merging. Public signing, automatic updates, cloud sync and account/model/plugin settings are separate decisions.

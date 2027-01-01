@@ -15,7 +15,7 @@ Invasion of Alara is Battle rather than its reverse-face Sorcery. Backup Plan is
 
 ## Temporary face viewing (#97)
 
-Visual deck stacks and the large desktop preview show an opposing-curved-arrow Flip button when the stored printing has safe front and second-face image URLs. Enter, Space or touch toggles the image and accessible pressed state. Leaving that card/preview with the pointer or keyboard focus restores the original face. Re-rendering also starts on the front. Text layouts omit the control, including in their preview. Single-image split/adventure records have no reverse-image control. Viewing never changes printing, quantity, grouping, stored face records or browser storage.
+Visual deck stacks and the large desktop preview show an opposing-curved-arrow Flip button when the stored printing has safe front and second-face image URLs. Enter, Space or touch toggles the image and accessible pressed state. Leaving that card/preview with the pointer or keyboard focus restores the original face. Re-rendering also starts on the front. Text layouts omit the control, including in their preview. Single-image split/adventure records have no reverse-image control. Viewing never changes printing, quantity, grouping, stored face records or workspace storage.
 
 ## Sources and fixtures
 

@@ -1,16 +1,30 @@
 # Arcana — Magic deckbuilder
 
-A dependency-free local web app for building Magic: The Gathering decks alongside Scryfall card discovery. Requires **Node.js 22 or later**. Windows has been checked directly; macOS/Linux automated coverage and manual browser verification are tracked separately below.
+Build Magic decks, explore cards and manage your collection in a standalone Windows app. Download **ArcanaSetup.exe** from the [Windows x64 preview](https://github.com/RuneBrix/magic-the-deckbuilder/releases/tag/v0.1.0-desktop.1), run it and open **Arcana** from Start. The installer is unsigned. No separate Node installation or browser is needed.
 
-## Run
+**Moving from the browser?** Export a complete workspace from your original profile, then open it in desktop Settings. Check the collection choice before applying. [Transfer and recovery instructions](docs/STARTUP.md).
+
+Saved cards, decks and local statistics are available offline. Fresh searches, prices, remote images, recommendations and combo checks need a connection.
+
+## Build from source
+
+Use Node 22.12+ and npm. Exit the app before packaging.
+
+```sh
+npm ci
+npm start
+npm run make
+```
+
+## Browser transfer and development
 
 For double-click startup, use **Start Arcana.cmd** on Windows after installing Node 22+. A **Start Arcana.command** script is provided for macOS verification. Keep the terminal open; Ctrl+C stops the server. [Startup, prerequisites and verification limits](docs/STARTUP.md).
 
 ```sh
-npm start
+npm run web
 ```
 
-For development and PR inspection, open http://localhost:3000/ in your existing browser/profile. The double-click launcher currently opens http://127.0.0.1:3000; continue using your existing origin for existing decks. No npm install, API key, account, or database is needed. Stop with Ctrl+C. To use another port, set the `PORT` environment variable. The server listens only on your computer. Use the same address each time: `localhost` and `127.0.0.1` have separate browser storage.
+For browser transfer or regression checks, open http://localhost:3000/ in your existing browser/profile. The double-click launcher currently opens http://127.0.0.1:3000; continue using your existing origin for existing decks. No npm install, API key, account, or database is needed. Stop with Ctrl+C. To use another port, set the `PORT` environment variable. The server listens only on your computer. Use the same address each time: `localhost` and `127.0.0.1` have separate browser storage.
 
 ```sh
 npm test
@@ -22,7 +36,7 @@ Optional browser smoke checks use a development-only Playwright dependency: `npm
 
 ## Current checkout
 
-`package.json` identifies development package version **0.1.0**. That number does not establish a published release or developer approval. Use branch/commit and PR to identify reviewed changes. [FEATURES.md](docs/FEATURES.md) describes available behavior and limits; implementation, automated checks, browser verification and developer acceptance are separate evidence.
+`package.json` identifies desktop package version **0.1.0**. That number does not establish a published release or developer approval. Use branch/commit and PR to identify reviewed changes. [FEATURES.md](docs/FEATURES.md) describes available behavior and limits; implementation, automated checks, browser verification and developer acceptance are separate evidence.
 
 ## Included
 
@@ -41,7 +55,7 @@ Use GitHub Issues and pull requests for ongoing work. See the [feature inventory
 
 ## Storage and limitations
 
-Decks save in this browser's localStorage on this origin. **Export JSON backups regularly**; changing browsers, ports, devices, or clearing browser data does not preserve decks. JSON restores add decks; text exports preserve quantities, names and zones, while personal roles require JSON. Legacy commander flags and backups remain compatible. A storage failure is shown in the app. No cloud sync or authentication is included.
+Desktop saves decks and inventory in the Windows user profile. **Export JSON backups regularly** using Settings → Save workspace copy. See [storage and recovery](docs/PORTABLE_STORAGE.md). JSON restores add decks; text exports preserve quantities, names and zones, while personal roles require JSON. Legacy commander flags and backups remain compatible. A storage failure is shown in the app. No cloud sync or authentication is included.
 
 Card search, the optional example deck, imports, card images, and refreshes need internet access. The example deck is deliberately incomplete and loaded from real API records. No deck is created until requested.
 
@@ -51,11 +65,11 @@ Legality is **partial**, not tournament certification. Modern construction and b
 
 ## Implementation
 
-`server.mjs` serves `public/` and fixed Scryfall endpoints through the shared paced/cached client in `scryfall-client.mjs`. No credentials are used. Client search ignores stale responses and browser data is rendered with HTML escaping. Use [CODE_MAP.md](docs/CODE_MAP.md) to inspect affected source/tests; [DEVELOPMENT.md](docs/DEVELOPMENT.md#context-and-tool-output) explains how current behavior, intended changes and historical evidence differ. Commands and request limits belong to their implementation/configuration rather than this overview.
+Electron serves bundled assets over a private app protocol. Desktop and the optional browser server share lookup validation in `lookups.mjs` and the same remote clients. Use [CODE_MAP.md](docs/CODE_MAP.md) to inspect affected source/tests; [DEVELOPMENT.md](docs/DEVELOPMENT.md#context-and-tool-output) explains how current behavior, intended changes and historical evidence differ. Commands and request limits belong to their implementation/configuration rather than this overview.
 
 Data and complete card images: [Scryfall](https://scryfall.com/docs/api). Function tag syntax: [Scryfall search reference](https://scryfall.com/docs/syntax). Magic: The Gathering and card artwork © Wizards of the Coast and their respective artists. This is an independent, unofficial project.
 
-See [the roadmap](docs/ROADMAP.md) for future direction and deferred decisions. Local collection ownership and EUR deck planning are implemented; see [Collection workflow](docs/COLLECTION_WORKFLOW.md). Cloud sync and native packaging are deferred.
+See [the roadmap](docs/ROADMAP.md) for future direction and deferred decisions. Local collection ownership and EUR deck planning are implemented; see [Collection workflow](docs/COLLECTION_WORKFLOW.md). Cloud sync is deferred.
 
 ## Platform verification (D05 / #5)
 

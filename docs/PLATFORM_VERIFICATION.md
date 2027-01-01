@@ -1,5 +1,9 @@
 # Platform verification handoff (#5)
 
+## Windows x64 desktop preview · 1 January 2027
+
+Arcana 0.1.0 packaged with Electron and Forge. The packaged executable passed isolated creation, JSON import, invalid GET and POST, and relaunch checks. An installed Windows copy loaded a full browser export and saved matching deck and collection content after accounting for new deck IDs. This does not establish clean-machine installation, upgrade retention, macOS support, full offline parity or signing. Record these separately from browser results.
+
 ## Evidence from 13 November 2026
 
 This implementation batch runs in Windows 11 Home (10.0.26300), x64, Node v24.14.1. The native suite passed 218 tests with no failures; one opt-in live CSV lookup test was skipped. Server/launcher checks use disposable loopback ports. No personal browser storage or developer server was replaced.

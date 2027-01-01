@@ -590,7 +590,7 @@ test('deck currency saves atomically, clears cheapest quotes and ignores late sc
   w.context.localStorage.setItem=()=>{throw Error('Full');};
   w.node('#deck-currency').change({target:{value:'EUR'}});
   assert.equal(vm.runInContext('current().currency',w.context),'USD');
-  assert.match(w.node('#toast').textContent,/Browser storage is full/);
+  assert.match(w.node('#toast').textContent,/Local storage is full/);
   w.context.localStorage.setItem=write;
 
   const refresh=vm.runInContext('refreshPrices()',w.context);await Promise.resolve();
@@ -615,7 +615,7 @@ test('owned matching reviews, cancels, rejects stale data and saves once after a
   assert.equal(w.writes.length,0);vm.runInContext('collection[0].qty--',w.context);
   vm.runInContext('matchOwnedDialog()',w.context);
   const write=w.context.localStorage.setItem;w.context.localStorage.setItem=()=>{throw Error('Quota');};
-  w.node('#confirm-owned-match').onclick();assert.match(w.node('#match-owned-error').textContent,/Browser storage is full/);
+  w.node('#confirm-owned-match').onclick();assert.match(w.node('#match-owned-error').textContent,/Local storage is full/);
   assert.equal(vm.runInContext('JSON.stringify({decks,collection})',w.context),before);
   w.context.localStorage.setItem=write;w.node('#confirm-owned-match').onclick();
   const restored=core.readWorkspaceFile(JSON.parse(w.writes.at(-1)[1]));
@@ -641,7 +641,7 @@ test('cheapest printing application reviews scope, cancels safely and commits at
   const write=w.context.localStorage.setItem;
   w.context.localStorage.setItem=()=>{throw Error('Quota');};
   w.node('#confirm-cheapest').onclick();
-  assert.match(w.node('#apply-cheapest-error').textContent,/Browser storage is full/);
+  assert.match(w.node('#apply-cheapest-error').textContent,/Local storage is full/);
   assert.equal(vm.runInContext('JSON.stringify({decks,collection})',w.context),before);
   w.context.localStorage.setItem=write;
   w.node('#confirm-cheapest').onclick();

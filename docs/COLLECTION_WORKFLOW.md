@@ -54,7 +54,7 @@ At narrow widths and on non-hover/coarse-pointer devices, artwork quantity/optio
 
 Delete entire collection is available in the Collection header. It offers a workspace backup and requires typing DELETE. It saves the empty inventory before changing the live view; a failed save retains the collection. Decks and deck budgets are preserved. There is no in-app undo; previously downloaded workspace copies remain available for restoration.
 
-Collection data lives in browser localStorage for the exact app origin (normally http://localhost:3000), in the `arcana.workspace.v2` working copy. This same value contains decks and may use a compact representation after a quota error. Delete collection through the app to retain decks. It belongs to the current browser profile, not a file in the repository; exported workspace JSON files are separate snapshots. localhost and 127.0.0.1 use separate browser storage.
+Collection and decks share the [working copy](PORTABLE_STORAGE.md). Desktop writes workspace.json. The legacy browser uses arcana.workspace.v2 per origin and can compact saves after a quota error. Use Delete collection in the app to retain decks. Complete workspace exports include inventory, while deck exports omit it.
 
 ### Add selected deck cards
 
