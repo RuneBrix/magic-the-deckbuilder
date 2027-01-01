@@ -1,6 +1,6 @@
 # Portable workspace files
 
-Desktop stores workspace.json in the Electron user data directory (%APPDATA%/Arcana on Windows). Each synchronous save validates flushed temporary files before replacement and preserves workspace.json.backup from the previous save. Unreadable data blocks writes. Close Arcana and preserve both files before recovering a verified backup as workspace.json. Browser storage rules below apply to the transfer source.
+Desktop stores workspace.json in the Electron user data directory (%APPDATA%/Arcana on Windows). Each synchronous save validates flushed temporary files before replacement and preserves workspace.json.backup from the previous save. Unreadable data blocks writes. Close Arcana and preserve both files before recovering a verified backup as workspace.json. If the active file is corrupt, preserve it under a different name with the app closed. Copy the verified previous save into place, restart, check the contents and export a dated copy. If only a portable export is available, open it in a fresh workspace and review the collection choice. The rolling backup covers one previous version only. Browser storage rules below apply to the transfer source.
 
 The confirmed transfer/recovery direction is portable local JSON files (#4); cloud accounts and synchronization are deferred. This contract owns compatibility and preservation. Verify current serialization and save/restore handlers in `public/core.js` and `public/app.js`, with `test/workspace-file.test.mjs` and `test/workspace-storage.test.mjs`.
 
@@ -17,10 +17,10 @@ Browser autosave is an origin/profile-specific working copy. A requested downloa
 
 Opening JSON previews its contents and adds independent deck copies with fresh IDs. A version-2 file offers explicit keep/replace inventory choices; version 1/legacy files leave inventory unchanged. Replacement applies to collection, not the whole deck workspace. Validate and persist the staged workspace before applying it. Cancellation, stale reads and failed writes retain current data; offer retry and recovery-copy downloads where available. A future whole-workspace replacement requires a separate explicit decision and safeguards.
 
-Do not silently merge independently edited deck copies by ID/timestamp or add quantities from repeated backup imports. Manual file transfer does not supply app-level conflict resolution. Keep dated copies and distinguish unsaved browser changes from downloaded files. A failed autosave must remain visible even after a recovery-download request.
+Do not silently merge independently edited deck copies by ID/timestamp or add quantities from repeated backup imports. Manual file transfer does not supply app-level conflict resolution. Keep dated copies and distinguish unsaved changes from downloaded files. A failed autosave must remain visible even after a recovery-download request.
 
 ## Offline and verification limits
 
 Stored editing and JSON open/export do not require upstream access once the app runs. Search, name resolution, printing lookup, uncached artwork and legality refresh do. Keep last usable data and represent uncertainty honestly; this does not promise an offline installer or automatic retention/encryption.
 
-Use synthetic success/failure, compatibility, collection keep/replace and same-origin reload checks for changes here. Record actual platform/browser evidence in the implementing PR under [the verification workflow](DEVELOPMENT.md#verification-and-data), not as a permanent test-count claim in this contract.
+Use synthetic success/failure, compatibility, collection keep/replace desktop relaunch and browser same-origin reload checks for changes here. Record actual platform/browser evidence in the implementing PR under [the verification workflow](DEVELOPMENT.md#verification-and-data), not as a permanent test-count claim in this contract.

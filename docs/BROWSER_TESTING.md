@@ -1,5 +1,7 @@
 # Browser smoke checks
 
+These checks exercise the shared interface through the legacy HTTP host. For desktop startup, storage and protocol coverage also run `node scripts/check-desktop.mjs` with an optional absolute path to the packaged executable. It creates a temporary profile. See [platform evidence](PLATFORM_VERIFICATION.md).
+
 The smoke suite uses pinned `@playwright/test` as a development-only dependency. Running the app and the native Node tests still needs no package installation. One-time setup after checkout:
 
 ```sh

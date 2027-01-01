@@ -1,6 +1,6 @@
 # Changelog
 
-## Desktop preview
+## [Windows x64 desktop preview 0.1.0](https://github.com/RuneBrix/magic-the-deckbuilder/releases/tag/v0.1.0-desktop.1) — 2027-01-01
 
 - Launch Arcana in its own Electron window without a browser or local server. Desktop workspaces have a separate JSON file and previous-save backup. See [migration steps](docs/STARTUP.md).
 
